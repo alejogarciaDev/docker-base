@@ -40,9 +40,7 @@ def create_user(db: Session, data: schemas.UserCreate):
     try:
         supabase_uid = create_supabase_user(data.email, data.password, name=data.name, school_id=active_school_id, role=role_name)
     except Exception as e:
-        print(f"Supabase user creation failed: {e}")
-        # Intentamos continuar igualmente por robustez o lanzar
-        raise e
+        print(f"Supabase user creation failed (non-fatal): {e}")
 
     user = User(name=data.name, email=data.email, password=data.password, role_id=data.role_id, supabase_uid=supabase_uid)
     db.add(user)
@@ -119,8 +117,7 @@ def update_user(db: Session, user_id: int, data: schemas.UserUpdate):
                 supabase_uid = create_supabase_user(data.email or user.email, data.password or user.password, name=user.name, school_id=active_school_id, role=role_name)
                 user.supabase_uid = supabase_uid
         except Exception as e:
-            print(f"Error syncing user details to Supabase: {e}")
-            raise e
+            print(f"Error syncing user details to Supabase (non-fatal): {e}")
 
     if data.name is not None:
         user.name = data.name
