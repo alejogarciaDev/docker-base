@@ -38,7 +38,7 @@ services:
     build: ../platform/backend
     container_name: sigen-school1-backend
     ports:
-      - "8001:8001"
+      - "8002:8001" # Cambiado a 8002 para evitar conflicto con el otro backend en el puerto 8001
     environment:
       - SCHOOL_CONFIG_PATH=/config/school.default.yml
       - DATABASE_URL=postgresql://sigen:sigen_pass@postgres:5432/sigen_school_1
@@ -58,7 +58,7 @@ services:
   #   build: ../platform/backend
   #   container_name: sigen-school2-backend
   #   ports:
-  #     - "8002:8001"
+  #     - "8003:8001"
   #   environment:
   #     - SCHOOL_CONFIG_PATH=/config/schools/colegio2.yml
   #     - DATABASE_URL=postgresql://sigen:sigen_pass@postgres:5432/sigen_school_2
