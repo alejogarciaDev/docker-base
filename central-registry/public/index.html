@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ecosistema SIGEN - Panel Central</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #080b11;
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-color: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent-color: #3b82f6;
+            --accent-hover: #2563eb;
+            --success: #10b981;
+            --error: #ef4444;
+            --gradient-primary: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 100% 100%, rgba(139, 92, 246, 0.12) 0%, transparent 40%);
+            display: flex;
+            flex-direction: column;
+        }
+
+        header.main-header {
+            backdrop-filter: blur(12px);
+            background: rgba(8, 11, 17, 0.7);
+            border-bottom: 1px solid var(--card-border);
+            padding: 16px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-brand {
+            font-size: 1.6rem;
+            font-weight: 800;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .btn-logout {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--error);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+
+        .btn-logout:hover {
+            background: rgba(239, 68, 68, 0.2);
+            transform: translateY(-2px);
+        }
+
+        main {
+            flex: 1;
+            max-width: 1400px;
+            width: 100%;
+            margin: 30px auto;
+            padding: 0 24px;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 24px;
+        }
+
+        .sidebar-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: fit-content;
+        }
+
+        .sidebar-card h3 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 12px;
+            color: #fff;
+        }
+
+        .school-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 450px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .school-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .school-list::-webkit-scrollbar-thumb {
+            background: var(--card-border);
+            border-radius: 3px;
+        }
+
+        .school-list-item {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--card-border);
+            padding: 14px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .school-list-item:hover, .school-list-item.active {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: var(--accent-color);
+            transform: translateX(4px);
+        }
+
+        .school-list-item h4 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #fff;
+        }
+
+        .school-list-item span {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            box-shadow: 0 0 8px var(--text-muted);
+        }
+
+        .status-dot.online {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .status-dot.offline {
+            background: var(--error);
+            box-shadow: 0 0 8px var(--error);
+        }
+
+        .btn-add-school {
+            background: var(--gradient-primary);
+            color: #fff;
+            border: none;
+            padding: 12px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+
+        .btn-add-school:hover {
+            opacity: 0.9;
+            transform: translateY(-2px);
+        }
+
+        /* Detail Panel */
+        .detail-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .detail-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 20px;
+        }
+
+        .detail-title h2 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 6px;
+        }
+
+        .detail-title p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .grid-form {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .form-group.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .form-group label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .form-control {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            color: #fff;
+            font-family: inherit;
+            font-size: 0.95rem;
+            transition: all 0.2s ease;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--accent-color);
+            background: rgba(255, 255, 255, 0.07);
+        }
+
+        .modules-section {
+            grid-column: 1 / -1;
+            margin-top: 15px;
+        }
+
+        .modules-section h4 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 15px;
+            color: #fff;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 8px;
+        }
+
+        .modules-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .module-checkbox-item {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .module-checkbox-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .module-checkbox-item label {
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: #eee;
+            cursor: pointer;
+            flex-grow: 1;
+        }
+
+        .module-checkbox-item input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--accent-color);
+            cursor: pointer;
+        }
+
+        .btn-submit {
+            background: var(--accent-color);
+            color: #fff;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: fit-content;
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-submit:hover {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+        }
+
+        .alert-bar {
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 500;
+            display: none;
+            margin-bottom: 15px;
+        }
+
+        .alert-bar.success {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            display: block;
+        }
+
+        .alert-bar.error {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--error);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            display: block;
+        }
+
+        .no-selection {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 400px;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .no-selection svg {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 16px;
+            stroke: var(--text-muted);
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            border-top: 1px solid var(--card-border);
+            margin-top: 50px;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="main-header">
+        <div class="header-brand">
+            <span>Control Ecosistema SIGEN</span>
+        </div>
+        <div class="header-user-info">
+            <span style="font-weight: 500;">Súper Admin: <strong id="admin-email">Cargando...</strong></span>
+            <button class="btn-logout" onclick="logout()">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Sidebar - School List -->
+        <div class="sidebar-card">
+            <h3>Colegios Registrados</h3>
+            <div class="school-list" id="school-list-container">
+                <!-- Loaded Dynamically -->
+            </div>
+            <button class="btn-add-school" onclick="showRegisterForm()">+ Registrar Nuevo Colegio</button>
+        </div>
+
+        <!-- Detail Panel -->
+        <div class="detail-panel" id="detail-panel-container">
+            <div class="no-selection">
+                <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21h6M9 3h6m-6 0v18m6-18v18" />
+                </svg>
+                <p>Selecciona un colegio del panel izquierdo para configurar o pulsa el botón para registrar uno nuevo.</p>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>© 2026 SIGEN — Sistema Integral de Gestión Educativa</p>
+    </footer>
+
+    <script>
+        const REGISTRY_API = "/api/v1/schools";
+        let allSchools = [];
+        let activeSchoolId = null;
+
+        // Verify Authentication
+        document.addEventListener("DOMContentLoaded", () => {
+            const user = JSON.parse(localStorage.getItem("central_user") || "{}");
+            if (!localStorage.getItem("central_token") || user.role !== "superadmin") {
+                logout();
+                return;
+            }
+            document.getElementById("admin-email").textContent = user.email;
+            loadSchoolsList();
+        });
+
+        function logout() {
+            localStorage.removeItem("central_token");
+            localStorage.removeItem("central_user");
+            window.location.href = "login.html";
+        }
+
+        async function loadSchoolsList() {
+            const container = document.getElementById("school-list-container");
+            container.innerHTML = "Cargando...";
+
+            try {
+                const resp = await fetch(`${REGISTRY_API}/?active_only=false`);
+                if (!resp.ok) throw new Error("Error al obtener listado de escuelas");
+                allSchools = await resp.json();
+
+                if (allSchools.length === 0) {
+                    container.innerHTML = "<p style='color: var(--text-muted); text-align:center;'>No hay escuelas.</p>";
+                    return;
+                }
+
+                container.innerHTML = allSchools.map(school => `
+                    <div class="school-list-item ${activeSchoolId === school.id ? 'active' : ''}" onclick="selectSchool(${school.id})">
+                        <div>
+                            <h4>${school.name}</h4>
+                            <span>${school.domain}</span>
+                        </div>
+                        <div class="status-dot" id="dot-${school.id}"></div>
+                    </div>
+                `).join("");
+
+                // Verify health of each parallelly
+                allSchools.forEach(checkSchoolHealth);
+
+            } catch (err) {
+                container.innerHTML = `<p style="color:var(--error); text-align:center;">Error: ${err.message}</p>`;
+            }
+        }
+
+        async function checkSchoolHealth(school) {
+            const dot = document.getElementById(`dot-${school.id}`);
+            if (!dot) return;
+            const apiUrl = school.api_url || "http://127.0.0.1:8001";
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 2000);
+                const resp = await fetch(`${apiUrl}/health`, { signal: controller.signal });
+                clearTimeout(timeoutId);
+                if (resp.ok) {
+                    dot.className = "status-dot online";
+                } else {
+                    dot.className = "status-dot offline";
+                }
+            } catch (e) {
+                dot.className = "status-dot offline";
+            }
+        }
+
+        async function selectSchool(id) {
+            activeSchoolId = id;
+            document.querySelectorAll(".school-list-item").forEach(item => item.classList.remove("active"));
+            
+            // Highlight active in DOM
+            const activeItem = document.querySelector(`.school-list-item[onclick="selectSchool(${id})"]`);
+            if (activeItem) activeItem.classList.add("active");
+
+            const school = allSchools.find(s => s.id === id);
+            if (!school) return;
+
+            const container = document.getElementById("detail-panel-container");
+            
+            // Build the modules list object
+            const mods = school.modules_enabled || {
+                panol: true, campus: true, alumnos: true, materias: true,
+                archivos: true, notificaciones: true, biblioteca: true,
+                profesores: true, oficina_alumnos: true
+            };
+
+            container.innerHTML = `
+                <div class="detail-header">
+                    <div class="detail-title">
+                        <h2>Configurar ${school.name}</h2>
+                        <p>ID de Registro: ${school.id} | Archivo Config: ${school.config_file || 'No asignado'}</p>
+                    </div>
+                </div>
+
+                <div id="alert-bar" class="alert-bar"></div>
+
+                <form id="config-form" class="grid-form" onsubmit="saveSchoolConfig(event, ${school.id})">
+                    <div class="form-group">
+                        <label>Nombre de la Escuela</label>
+                        <input type="text" id="school-name" class="form-control" value="${school.name || ''}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre Corto</label>
+                        <input type="text" id="school-short" class="form-control" value="${school.short_name || ''}">
+                    </div>
+                    <div class="form-group">
+                        <label>Dominio</label>
+                        <input type="text" id="school-domain" class="form-control" value="${school.domain || ''}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Eslogan Institucional</label>
+                        <input type="text" id="school-slogan" class="form-control" value="${school.slogan || ''}">
+                    </div>
+                    <div class="form-group">
+                        <label>URL API Backend</label>
+                        <input type="text" id="school-api-url" class="form-control" value="${school.api_url || ''}">
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre Archivo YML (config)</label>
+                        <input type="text" id="school-config-file" class="form-control" value="${school.config_file || ''}" placeholder="ej: tecnica1.yml">
+                    </div>
+                    <div class="form-group">
+                        <label>Color Primario</label>
+                        <div style="display:flex; gap:10px;">
+                            <input type="color" id="school-primary" class="form-control" style="width: 50px; padding: 2px;" value="${school.primary_color || '#1a3a5c'}">
+                            <input type="text" id="school-primary-text" class="form-control" style="flex:1;" value="${school.primary_color || '#1a3a5c'}" oninput="document.getElementById('school-primary').value = this.value">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Color Secundario</label>
+                        <div style="display:flex; gap:10px;">
+                            <input type="color" id="school-secondary" class="form-control" style="width: 50px; padding: 2px;" value="${school.secondary_color || '#e67e22'}">
+                            <input type="text" id="school-secondary-text" class="form-control" style="flex:1;" value="${school.secondary_color || '#e67e22'}" oninput="document.getElementById('school-secondary').value = this.value">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Email de Contacto</label>
+                        <input type="email" id="school-email" class="form-control" value="${school.email || ''}">
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono</label>
+                        <input type="text" id="school-phone" class="form-control" value="${school.phone || ''}">
+                    </div>
+                    <div class="form-group full-width">
+                        <label>Dirección Física</label>
+                        <input type="text" id="school-address" class="form-control" value="${school.address || ''}">
+                    </div>
+
+                    <div class="form-group">
+                        <label>Estado de la Escuela</label>
+                        <select id="school-status" class="form-control">
+                            <option value="true" ${school.is_active ? 'selected' : ''}>Activa / Habilitada</option>
+                            <option value="false" ${!school.is_active ? 'selected' : ''}>Deshabilitada</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>URL Imagen Logo</label>
+                        <input type="text" id="school-logo-url" class="form-control" value="${school.logo_url || ''}">
+                    </div>
+
+                    <div class="modules-section">
+                        <h4>Módulos Habilitados</h4>
+                        <div class="modules-grid">
+                            <div class="module-checkbox-item">
+                                <label for="mod-panol">🔧 Pañol / Herramientas</label>
+                                <input type="checkbox" id="mod-panol" ${mods.panol !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-campus">🎓 Campus Virtual</label>
+                                <input type="checkbox" id="mod-campus" ${mods.campus !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-alumnos">👶 Gestión de Alumnos</label>
+                                <input type="checkbox" id="mod-alumnos" ${mods.alumnos !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-materias">📚 Materias y Cursos</label>
+                                <input type="checkbox" id="mod-materias" ${mods.materias !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-archivos">📁 Archivos y Legajos</label>
+                                <input type="checkbox" id="mod-archivos" ${mods.archivos !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-notificaciones">🔔 Notificaciones</label>
+                                <input type="checkbox" id="mod-notificaciones" ${mods.notificaciones !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-biblioteca">📖 Biblioteca Digital</label>
+                                <input type="checkbox" id="mod-biblioteca" ${mods.biblioteca !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-profesores">👨‍🏫 Profesores / Docentes</label>
+                                <input type="checkbox" id="mod-profesores" ${mods.profesores !== false ? 'checked' : ''}>
+                            </div>
+                            <div class="module-checkbox-item">
+                                <label for="mod-oficina">📋 Oficina Alumnos</label>
+                                <input type="checkbox" id="mod-oficina" ${mods.oficina_alumnos !== false ? 'checked' : ''}>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-submit">
+                        <svg style="width:20px;height:20px;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                        </svg>
+                        Guardar Cambios
+                    </button>
+                </form>
+            `;
+
+            // Setup color text pickers
+            document.getElementById('school-primary').addEventListener('input', function() {
+                document.getElementById('school-primary-text').value = this.value;
+            });
+            document.getElementById('school-secondary').addEventListener('input', function() {
+                document.getElementById('school-secondary-text').value = this.value;
+            });
+        }
+
+        function showRegisterForm() {
+            activeSchoolId = null;
+            document.querySelectorAll(".school-list-item").forEach(item => item.classList.remove("active"));
+            
+            const container = document.getElementById("detail-panel-container");
+            container.innerHTML = `
+                <div class="detail-header">
+                    <div class="detail-title">
+                        <h2>Registrar Nueva Institución</h2>
+                        <p>Agrega un nuevo colegio técnico en el ecosistema</p>
+                    </div>
+                </div>
+
+                <div id="alert-bar" class="alert-bar"></div>
+
+                <form id="register-form" class="grid-form" onsubmit="registerSchool(event)">
+                    <div class="form-group">
+                        <label>Nombre de la Escuela</label>
+                        <input type="text" id="reg-name" class="form-control" placeholder="E.E.S.T. N°3" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Identificador / Nombre Corto</label>
+                        <input type="text" id="reg-short" class="form-control" placeholder="tecnica3" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Dominio</label>
+                        <input type="text" id="reg-domain" class="form-control" placeholder="tecnica3.edu.ar" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Eslogan Institucional</label>
+                        <input type="text" id="reg-slogan" class="form-control" placeholder="Educación para el empleo">
+                    </div>
+                    <div class="form-group">
+                        <label>URL API Backend</label>
+                        <input type="text" id="reg-api-url" class="form-control" value="http://127.0.0.1:8003">
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre Archivo YML</label>
+                        <input type="text" id="reg-config-file" class="form-control" placeholder="tecnica3.yml" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Color Primario</label>
+                        <div style="display:flex; gap:10px;">
+                            <input type="color" id="reg-primary" class="form-control" style="width: 50px; padding: 2px;" value="#1a3a5c">
+                            <input type="text" id="reg-primary-text" class="form-control" style="flex:1;" value="#1a3a5c" oninput="document.getElementById('reg-primary').value = this.value">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Color Secundario</label>
+                        <div style="display:flex; gap:10px;">
+                            <input type="color" id="reg-secondary" class="form-control" style="width: 50px; padding: 2px;" value="#e67e22">
+                            <input type="text" id="reg-secondary-text" class="form-control" style="flex:1;" value="#e67e22" oninput="document.getElementById('reg-secondary').value = this.value">
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn-submit">Registrar Colegio</button>
+                </form>
+            `;
+
+            document.getElementById('reg-primary').addEventListener('input', function() {
+                document.getElementById('reg-primary-text').value = this.value;
+            });
+            document.getElementById('reg-secondary').addEventListener('input', function() {
+                document.getElementById('reg-secondary-text').value = this.value;
+            });
+        }
+
+        async function saveSchoolConfig(event, id) {
+            event.preventDefault();
+            const alertEl = document.getElementById("alert-bar");
+            alertEl.className = "alert-bar";
+            alertEl.style.display = "none";
+
+            const name = document.getElementById("school-name").value;
+            const short_name = document.getElementById("school-short").value;
+            const domain = document.getElementById("school-domain").value;
+            const slogan = document.getElementById("school-slogan").value;
+            const api_url = document.getElementById("school-api-url").value;
+            const config_file = document.getElementById("school-config-file").value;
+            const primary_color = document.getElementById("school-primary").value;
+            const secondary_color = document.getElementById("school-secondary").value;
+            const email = document.getElementById("school-email").value;
+            const phone = document.getElementById("school-phone").value;
+            const address = document.getElementById("school-address").value;
+            const is_active = document.getElementById("school-status").value === "true";
+            const logo_url = document.getElementById("school-logo-url").value;
+
+            const modules_enabled = {
+                panol: document.getElementById("mod-panol").checked,
+                campus: document.getElementById("mod-campus").checked,
+                alumnos: document.getElementById("mod-alumnos").checked,
+                materias: document.getElementById("mod-materias").checked,
+                archivos: document.getElementById("mod-archivos").checked,
+                notificaciones: document.getElementById("mod-notificaciones").checked,
+                biblioteca: document.getElementById("mod-biblioteca").checked,
+                profesores: document.getElementById("mod-profesores").checked,
+                oficina_alumnos: document.getElementById("mod-oficina").checked,
+            };
+
+            try {
+                const resp = await fetch(`${REGISTRY_API}/${id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name, short_name, domain, slogan, api_url, config_file,
+                        primary_color, secondary_color, email, phone, address,
+                        is_active, logo_url, modules_enabled
+                    })
+                });
+
+                if (!resp.ok) {
+                    const errData = await resp.json();
+                    throw new Error(errData.detail || "Error al actualizar la configuración");
+                }
+
+                alertEl.textContent = "✔ Configuración guardada e implementada correctamente (hot-reload enviado).";
+                alertEl.className = "alert-bar success";
+                
+                // Reload data
+                setTimeout(() => {
+                    loadSchoolsList();
+                }, 1000);
+
+            } catch (err) {
+                alertEl.textContent = err.message;
+                alertEl.className = "alert-bar error";
+            }
+        }
+
+        async function registerSchool(event) {
+            event.preventDefault();
+            const alertEl = document.getElementById("alert-bar");
+            alertEl.className = "alert-bar";
+            alertEl.style.display = "none";
+
+            const name = document.getElementById("reg-name").value;
+            const short_name = document.getElementById("reg-short").value;
+            const domain = document.getElementById("reg-domain").value;
+            const slogan = document.getElementById("reg-slogan").value;
+            const api_url = document.getElementById("reg-api-url").value;
+            const config_file = document.getElementById("reg-config-file").value;
+            const primary_color = document.getElementById("reg-primary").value;
+            const secondary_color = document.getElementById("reg-secondary").value;
+
+            try {
+                const resp = await fetch(`${REGISTRY_API}/`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name, short_name, domain, slogan, api_url, config_file,
+                        primary_color, secondary_color, is_active: true
+                    })
+                });
+
+                if (!resp.ok) {
+                    const errData = await resp.json();
+                    throw new Error(errData.detail || "Error al registrar escuela");
+                }
+
+                const newSchool = await resp.json();
+
+                alertEl.textContent = "✔ Colegio registrado con éxito y archivo YML inicializado.";
+                alertEl.className = "alert-bar success";
+
+                setTimeout(() => {
+                    loadSchoolsList();
+                    selectSchool(newSchool.id);
+                }, 1500);
+
+            } catch (err) {
+                alertEl.textContent = err.message;
+                alertEl.className = "alert-bar error";
+            }
+        }
+    </script>
+</body>
+</html>

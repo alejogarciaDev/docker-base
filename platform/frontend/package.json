@@ -1,0 +1,1 @@
+{ "name": "sigen-frontend", "version": "1.0.0-beta", "description": "SIGEN Frontend", "main": "app.js", "scripts": { "start": "node app.js" }, "dependencies": { "express": "^4.18.2" } }

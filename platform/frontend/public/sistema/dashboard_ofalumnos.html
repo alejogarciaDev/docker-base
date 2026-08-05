@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Oficina de Alumnos</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="shortcut icon" href="media/imagen.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="js/config.js"></script>
+</head>
+
+<body>
+
+    <header class="main-header">
+        <div class="header-left-group">
+            <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+            <div class="logo-space">
+                <img src="media/logo.png" alt="logo" class="logo-img">
+            </div>
+        </div>
+
+        <div class="title-header">Oficina de Alumnos</div>
+    </header>
+
+
+    <main>
+
+        <section class="admin-section">
+            <h2>Gestión de Alumnos</h2>
+        </section>
+
+        <!-- CREAR -->
+        <section class="admin-section">
+            <h3>Crear Alumno</h3>
+
+            <div class="panol-item"><input id="nuevoDni" placeholder="DNI"></div>
+            <div class="panol-item"><input id="nuevoNombre" placeholder="Nombre"></div>
+            <div class="panol-item"><input id="nuevoApellido" placeholder="Apellido"></div>
+
+            <div class="panol-item">
+                <button onclick="crearAlumno()">Crear Alumno</button>
+            </div>
+        </section>
+
+        <!-- BUSCAR -->
+        <section class="admin-section">
+            <h3>Buscar Alumno</h3>
+
+            <div class="panol-item">
+                <input id="dniBusqueda" placeholder="DNI">
+                <button onclick="buscarAlumno()">Buscar</button>
+            </div>
+
+            <div id="infoAlumno"></div>
+        </section>
+
+        <!-- ARCHIVOS -->
+        <section class="admin-section">
+            <h3>Legajo del Alumno</h3>
+
+            <div class="panol-item archivo-fila">
+                <input id="dniArchivo" placeholder="DNI alumno">
+                <button onclick="cargarArchivos()">Ver legajo</button>
+            </div>
+
+            <div class="panol-item archivo-fila">
+                <input type="file" id="fileAlumno">
+                <button onclick="subirArchivo()">Subir archivo</button>
+            </div>
+
+            <div id="listaArchivos"></div>
+        </section>
+
+    </main>
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>Sobre nosotros</h4>
+                <p>Somos una Institución con mas de 75 años formando a tecnicos</p>
+            </div>
+            <div class="footer-section">
+                <h4>Enlaces</h4>
+                <ul>
+                    <li><a href="../index.html">Inicio</a></li>
+                    <li><a href="../contacto.html">Contacto</a></li>
+                </ul>
+            </div>
+            <div class="footer-section">
+                <h4>Síguenos</h4>
+                <div class="social-icons">
+                    <a href="#"><img src="img/facebook.svg" alt="Facebook"></a>
+                    <a href="#"><img src="img/ig.svg.svg" alt="Instagram"></a>
+                </div>
+            </div>
+        </div>
+        <footer>
+            <div class="footer-bottom">
+                <p>
+                    © 2026 Portal Institucional |
+                    Desarrollado por
+                    <a href="https://github.com/alejogarciaDev" target="_blank">Alejo Técnica</a>
+                </p>
+
+            </div>
+        </footer>
+
+</body>
+
+<script>
+    const API_URL = localStorage.getItem("SIGEN_API_BASE") || "http://127.0.0.1:8001";
+
+    // AUTH
+    function getAuthHeaders() {
+        const user_id = sessionStorage.getItem("user_id");
+        const role = sessionStorage.getItem("role");
+
+        if (!user_id || !role) {
+            alert("Sesión expirada");
+            window.location.href = "login.html";
+            throw new Error("No session");
+        }
+
+        return {
+            "Content-Type": "application/json",
+            "x-user-id": user_id,
+            "x-role": role,
+            "bypass-tunnel-reminder": "true"
+        };
+    }
+
+    // CREAR ALUMNO
+    async function crearAlumno() {
+        const dni = nuevoDni.value;
+        const nombre = nuevoNombre.value;
+        const apellido = nuevoApellido.value;
+
+        const res = await fetch(`${API_URL}/alumnos/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...getAuthHeaders()
+            },
+            body: JSON.stringify({ dni, nombre, apellido })
+        });
+
+        if (!res.ok) return alert("Error al crear");
+
+        alert("Alumno creado");
+    }
+
+    // BUSCAR ALUMNO
+    async function buscarAlumno() {
+        const dni = dniBusqueda.value;
+
+        const res = await fetch(`${API_URL}/alumnos/${dni}`, {
+            headers: getAuthHeaders()
+        });
+
+        const div = infoAlumno;
+
+        if (!res.ok) {
+            div.innerHTML = "No encontrado";
+            return;
+        }
+
+        const data = await res.json();
+
+        div.innerHTML = `
+        <div class="panol-item">
+            <b>${data.nombre} ${data.apellido}</b><br>
+            DNI: ${data.dni}
+        </div>
+    `;
+    }
+
+    // SUBIR ARCHIVO
+    async function subirArchivo() {
+        const dni = dniArchivo.value;
+        const file = fileAlumno.files[0];
+
+        if (!dni || !file) {
+            alert("Completar datos");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        // OBTENER HEADERS DE AUTENTICACIÓN PERO ELIMINAR CONTENT-TYPE
+        // Si mandamos application/json, FastAPI no puede leer el archivo y tira error 422
+        const headers = getAuthHeaders();
+        delete headers["Content-Type"];
+
+        const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+            method: "POST",
+            headers: headers,
+            body: formData
+        });
+
+        if (!res.ok) {
+            const err = await res.text();
+            return alert("Error al subir: " + err);
+        }
+
+        alert("Archivo subido");
+        cargarArchivos();
+    }
+
+    // LISTAR ARCHIVOS
+    async function cargarArchivos() {
+        const dni = document.getElementById("dniArchivo").value;
+
+        const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+            headers: getAuthHeaders()
+        });
+
+        const div = document.getElementById("listaArchivos");
+        div.innerHTML = "";
+
+        if (!res.ok) {
+            div.innerHTML = "<p>No hay archivos</p>";
+            return;
+        }
+
+        const archivos = await res.json();
+
+        if (!archivos.length) {
+            div.innerHTML = "<p>No hay archivos cargados</p>";
+            return;
+        }
+
+        archivos.forEach(a => {
+            div.innerHTML += `
+            <div class="panol-item archivo-item">
+
+                <span class="archivo-nombre" title="${a.nombre_archivo}">
+                    📄 ${a.nombre_archivo}
+                </span>
+
+                <div class="acciones">
+                    <button onclick="verArchivo(${a.id}, '${a.tipo}')">👁 Ver</button>
+                    <button onclick="descargarArchivo(${a.id})">⬇ Descargar</button>
+                    <button onclick="imprimirArchivo(${a.id})">🖨 Imprimir</button>
+                </div>
+
+            </div>
+        `;
+        });
+    }
+
+    function verArchivo(id, tipo) {
+
+        const url = `${API_URL}/archivos/ver/${id}`;
+
+        const tiposVisualizables = [
+            "pdf", "png", "jpg", "jpeg", "gif", "webp"
+        ];
+
+        // 👉 Si el navegador lo soporta
+        if (tiposVisualizables.includes(tipo.toLowerCase())) {
+            window.open(url, "_blank");
+            return;
+        }
+
+        // 👉 Si NO lo soporta → Google Viewer
+        const viewerUrl = `https://docs.google.com/gview?url=${encodeURIComponent(url)}&embedded=true`;
+
+        const win = window.open(viewerUrl, "_blank");
+
+        // 👉 fallback por si falla (local o bloqueo)
+        setTimeout(() => {
+            if (!win || win.closed || win.location.href === "about:blank") {
+                alert("No se pudo visualizar online. Se descargará el archivo.");
+                window.open(url, "_blank");
+            }
+        }, 2000);
+    }
+</script>
+
+</html>

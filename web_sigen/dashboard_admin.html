@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Administrador - Mi Técnica</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('admin');
+    }
+</script>
+    <style>
+        .folders-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .folder-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .folder-card:hover {
+            border-color: var(--accent-gold);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(243, 156, 18, 0.15);
+        }
+        .folder-icon {
+            font-size: 2.2rem;
+        }
+        .folder-info h4 {
+            color: #fff;
+            margin: 0 0 4px 0;
+            font-size: 1.05rem;
+        }
+        .folder-info p {
+            color: var(--text-muted);
+            margin: 0;
+            font-size: 0.8rem;
+        }
+        .division-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .division-card:hover {
+            border-color: rgba(243, 156, 18, 0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- MENÚ LATERAL DRAWER -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+    <!-- HEADER -->
+    <header class="main-header">
+        <div class="header-left-group">
+            <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+        </div>
+        <div class="title-header">Panel Administrador</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="dash-switcher">
+                <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                    🎛️ Cambiar Panel ▼
+                </button>
+                <div id="dashDropdown" class="dash-dropdown"></div>
+            </div>
+            <button id="logoutLink" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <!-- MAIN DASHBOARD ADMIN -->
+    <main class="container">
+        <h2 class="section-title">Administración General de la Institución</h2>
+
+        <!-- TABS DE ADMINISTRACIÓN -->
+        <div class="campus-tabs" style="margin-bottom: 24px;">
+            <button class="tab-btn active" onclick="switchAdminTab('tab-usuarios', this)">👥 Usuarios y Roles</button>
+            <button class="tab-btn" onclick="switchAdminTab('tab-carpetas-cursos', this)">📁 Carpetas de Cursos por Año</button>
+            <button class="tab-btn" onclick="switchAdminTab('tab-materias-estandar', this)">📚 Plantilla de Materias Estándar</button>
+        </div>
+
+        <!-- TAB 1: GESTIÓN Y FILTRADO DE USUARIOS POR ROL -->
+        <section id="tab-usuarios" class="tab-content active">
+            <div class="admin-section">
+                <h3>Crear Nuevo Usuario (Sincronizado con Supabase)</h3>
+                <form id="createUserForm">
+                    <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+                        <div style="flex: 1; min-width: 160px;">
+                            <input type="text" id="newName" placeholder="Nombre" required>
+                        </div>
+                        <div style="flex: 1; min-width: 160px;">
+                            <input type="text" id="newApellido" placeholder="Apellido" required>
+                        </div>
+                        <div style="flex: 1; min-width: 160px;">
+                            <input type="text" id="newDni" placeholder="Número de DNI" required>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                        <div style="flex: 2; min-width: 200px;">
+                            <input type="email" id="newEmail" placeholder="Correo electrónico" required>
+                        </div>
+                        <div style="flex: 1; min-width: 160px;">
+                            <input type="password" id="newPassword" placeholder="Contraseña" required>
+                        </div>
+                        <div style="flex: 1; min-width: 160px;">
+                            <select id="newRole" required>
+                                <option value="">Seleccionar rol</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="flex:1; min-width: 160px;">➕ Crear Usuario</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="admin-section">
+                <h3>Usuarios Registrados</h3>
+                <p style="color: var(--text-muted); margin-bottom: 16px;">Filtre los usuarios por su rol institucional:</p>
+                
+                <div class="campus-tabs" style="margin-bottom: 20px; font-size: 0.85rem;">
+                    <button class="tab-btn active" onclick="filtrarUsuariosPorRol('todos', this)">Todos</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('4', this)">🎓 Alumnos</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('5', this)">👨‍🏫 Profesores</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('3', this)">📋 Preceptores</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('2', this)">🔧 Pañol</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('1', this)">📁 Oficina Alumnos</button>
+                    <button class="tab-btn" onclick="filtrarUsuariosPorRol('6', this)">⚙️ Admins</button>
+                </div>
+
+                <div id="userList" class="user-list">
+                    <p style="color: var(--text-muted);">Cargando usuarios...</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: CARPETAS DE CURSOS POR AÑO (1° a 7°) -->
+        <section id="tab-carpetas-cursos" class="tab-content">
+            <div class="admin-section">
+                <h3>Carpetas Institucionales por Año Lectivo</h3>
+                <p style="color: var(--text-muted); margin-bottom: 20px;">Seleccione una carpeta de año para gestionar sus divisiones, cursos y materias asociadas:</p>
+
+                <div class="folders-grid" id="foldersGrid">
+                    <!-- Generado dinámicamente -->
+                </div>
+            </div>
+
+            <!-- VISTA DETALLE DE CARPETA SELECCIONADA -->
+            <div id="folderDetailArea" class="admin-section" style="display: none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+                    <h3 id="folderDetailTitle" style="color: var(--accent-gold); margin:0;">📁 Cursos de X° Año</h3>
+                    <button class="btn btn-secondary" onclick="cerrarDetalleCarpeta()">⬅ Volver a Carpetas</button>
+                </div>
+
+                <div class="flex-container">
+                    <div class="form-card" style="flex:1;">
+                        <h4>➕ Crear Nuevo Curso en este Año</h4>
+                        <form id="formCrearCursoAno" onsubmit="crearCursoEnAno(event)">
+                            <input type="hidden" id="cursoAnoId">
+                            <div class="form-group">
+                                <label>División / Orientación</label>
+                                <input type="text" id="cursoDivisionInput" placeholder="Ej: A, B, 1ª Electrónica" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Turno</label>
+                                <select id="cursoTurnoInput" required>
+                                    <option value="Mañana">Mañana</option>
+                                    <option value="Tarde">Tarde</option>
+                                    <option value="Noche">Noche</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%;">Crear División / Curso</button>
+                        </form>
+
+                        <div style="margin-top: 24px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                            <h4>⚡ Plantilla y Automatización</h4>
+                            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:12px;">Aplica automáticamente las materias estándar a todos los cursos de este año:</p>
+                            <button class="btn btn-secondary" onclick="aplicarMateriasEstandarAAno()" style="width:100%;">⚡ Aplicar Materias Estándar del Año</button>
+                        </div>
+                    </div>
+
+                    <div class="form-card" style="flex:2;">
+                        <h4>Divisiones y Cursos Activos</h4>
+                        <div id="listaDivisionesAno">
+                            <p style="color: var(--text-muted);">Seleccione una carpeta para ver divisiones.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: PLANTILLA DE MATERIAS ESTÁNDAR POR AÑO -->
+        <section id="tab-materias-estandar" class="tab-content">
+            <div class="flex-container">
+                <div class="form-card">
+                    <h3>Agregar Materia Estándar</h3>
+                    <form id="formMateriaEstandar" onsubmit="crearMateriaEstandar(event)">
+                        <div class="form-group">
+                            <label>Año Lectivo</label>
+                            <select id="estandarAnioSelect" required>
+                                <option value="1">1° Año</option>
+                                <option value="2">2° Año</option>
+                                <option value="3">3° Año</option>
+                                <option value="4">4° Año</option>
+                                <option value="5">5° Año</option>
+                                <option value="6">6° Año</option>
+                                <option value="7">7° Año</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Nombre de la Materia Base</label>
+                            <input type="text" id="estandarNombreInput" placeholder="Ej: Matemática I, Sistemas Digitales, Taller" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%;">📘 Registrar Materia Estándar</button>
+                    </form>
+                </div>
+
+                <div class="form-card">
+                    <h3>Plantillas de Materias Estándar por Año</h3>
+                    <div id="contenedorMateriasEstandar">
+                        <p style="color: var(--text-muted);">Cargando plantillas...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL GESTOR DE CURSO ESPECÍFICO -->
+    <div id="cursoGestorModal" class="modal">
+        <div class="modal-content" style="max-width: 680px;">
+            <h3 id="modalCursoTitulo" style="color: var(--accent-gold); margin-bottom: 6px;">Gestión de Curso</h3>
+            <p id="modalCursoSubtitulo" style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 20px;">Administre las materias asignadas y sus profesores titulares</p>
+
+            <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); padding: 16px; border-radius: var(--radius-md); margin-bottom: 20px;">
+                <h4 style="margin-bottom: 12px; color:#fff;">➕ Asignar Nueva Materia a este Curso</h4>
+                <div style="display:flex; gap: 10px; flex-wrap:wrap;">
+                    <input type="text" id="nuevaMateriaNombre" placeholder="Nombre de materia" style="flex:2; min-width: 180px;">
+                    <select id="nuevaMateriaProfesor" style="flex:2; min-width: 180px;">
+                        <option value="">Seleccionar Profesor (Opcional)</option>
+                    </select>
+                    <button class="btn btn-primary" onclick="agregarMateriaACursoActual()" style="flex:1;">Agregar</button>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h4 style="color:#fff; margin:0;">📘 Materias Asignadas</h4>
+                <button class="btn btn-secondary" onclick="vaciarMateriasDeCursoActual()" style="color:#ef4444; padding:4px 10px; font-size:0.8rem;">
+                    🗑️ Vaciar Todas las Materias
+                </button>
+            </div>
+
+            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Materia</th>
+                            <th>Profesor Titular</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaMateriasCursoActual">
+                        <tr><td colspan="3" style="text-align:center; color: var(--text-muted);">Sin materias asignadas.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="modal-buttons" style="margin-top: 24px;">
+                <button class="btn btn-secondary" onclick="cerrarCursoGestorModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR USUARIO -->
+    <div id="userEditModal" class="modal">
+        <div class="modal-content" style="max-width: 520px;">
+            <h3 style="color: var(--accent-gold); margin-bottom: 16px;">✏️ Editar Información de Usuario</h3>
+            <form id="formEditUser" onsubmit="guardarEdicionUsuario(event)">
+                <input type="hidden" id="editUserId">
+                <div class="form-group">
+                    <label>Nombre</label>
+                    <input type="text" id="editUserName" required>
+                </div>
+                <div class="form-group">
+                    <label>Apellido</label>
+                    <input type="text" id="editUserApellido" required>
+                </div>
+                <div class="form-group">
+                    <label>Número de DNI</label>
+                    <input type="text" id="editUserDni" required>
+                </div>
+                <div class="form-group">
+                    <label>Correo Electrónico</label>
+                    <input type="email" id="editUserEmail" required>
+                </div>
+                <div class="form-group">
+                    <label>Nueva Contraseña (Opcional)</label>
+                    <input type="password" id="editUserPassword" placeholder="Dejar en blanco para mantener la actual">
+                </div>
+                <div class="form-group">
+                    <label>Rol Principal</label>
+                    <select id="editUserRole" required>
+                        <option value="4">🎓 Alumno</option>
+                        <option value="5">👨‍🏫 Profesor</option>
+                        <option value="3">📋 Preceptor</option>
+                        <option value="1">📁 Oficina de Alumnos</option>
+                        <option value="2">🔧 Pañol</option>
+                        <option value="6">⚙️ Administrador</option>
+                    </select>
+                </div>
+                <div class="modal-buttons" style="margin-top: 20px;">
+                    <button type="submit" class="btn btn-primary">💾 Guardar Cambios</button>
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModalEditarUsuario()">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL GESTIONAR ACCESOS A PANELES -->
+    <div id="userAccessModal" class="modal">
+        <div class="modal-content" style="max-width: 560px;">
+            <h3 style="color: var(--accent-gold); margin-bottom: 8px;">🔑 Asignar Paneles y Accesos</h3>
+            <p id="accessModalUserTitle" style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;">Seleccione los dashboards a los que este usuario tendrá autorización de navegación:</p>
+            
+            <form id="formUserAccess" onsubmit="guardarAccesosUsuario(event)">
+                <input type="hidden" id="accessUserId">
+                <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); padding:16px; border-radius:var(--radius-md); border:1px solid var(--border-color); margin-bottom:20px;">
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_alumno" value="alumno"> 🎓 Campus Alumno (dashboard_alumno.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_preceptor" value="preceptor"> 📋 Preceptoría (dashboard_preceptor.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_profesor" value="profesor"> 👨‍🏫 Panel Profesor (dashboard_profesor.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_ofalumnos" value="ofalumnos"> 📁 Oficina de Alumnos (dashboard_ofalumnos.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_biblioteca" value="biblioteca"> 📚 Biblioteca Escolar (dashboard_biblioteca.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_panol" value="panol"> 🔧 Pañol y Herramientas (dashboard_panol.html)
+                    </label>
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#fff;">
+                        <input type="checkbox" id="chk_admin" value="admin"> ⚙️ Panel Administrador (dashboard_admin.html)
+                    </label>
+                </div>
+
+                <div class="modal-buttons">
+                    <button type="submit" class="btn btn-primary">💾 Guardar Permisos de Acceso</button>
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModalAccesosUsuario()">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>Mi Técnica - Administración</h4>
+                <p>Módulo central de administración de la institución.</p>
+            </div>
+            <div class="footer-section">
+                <h4>Enlaces</h4>
+                <ul>
+                    <li><a href="index.html">Inicio</a></li>
+                    <li><a href="dashboard_preceptor.html">Preceptoría</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 Mi Técnica | Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <!-- SCRIPTS -->
+    <script>
+        if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('admin'); } else { window.location.replace('index.html'); }
+        const API_URL = localStorage.getItem("SIGEN_API_BASE") || "http://127.0.0.1:8001";
+        const SUPABASE_URL = "https://ajqcibpkafteyckevkbu.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_pd_GawxP4O9WZzdYWGINwA_YVbXlW4Z";
+
+        let usuariosGlobales = [];
+        let cursosGlobales = [];
+        let materiasGlobales = [];
+        let materiasEstandarGlobales = JSON.parse(localStorage.getItem("materias_estandar_db") || "[]");
+        
+        let filtroRolActual = "todos";
+        let anoSeleccionado = null;
+        let cursoSeleccionadoActual = null;
+
+        if (materiasEstandarGlobales.length === 0) {
+            materiasEstandarGlobales = [
+                { id: 1, anio: 1, nombre: "Matemática I" },
+                { id: 2, anio: 1, nombre: "Lengua y Literatura I" },
+                { id: 3, anio: 1, nombre: "Ciencias Naturales" },
+                { id: 4, anio: 1, nombre: "Taller General I" },
+                { id: 5, anio: 2, nombre: "Matemática II" },
+                { id: 6, anio: 2, nombre: "Física I" },
+                { id: 7, anio: 3, nombre: "Sistemas Digitales I" }
+            ];
+            localStorage.setItem("materias_estandar_db", JSON.stringify(materiasEstandarGlobales));
+        }
+
+        function switchAdminTab(tabId, btn) {
+            document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+            document.querySelectorAll(".campus-tabs .tab-btn").forEach(el => {
+                if (el.parentNode.parentNode === document.querySelector("main")) {
+                    el.classList.remove("active");
+                }
+            });
+            document.getElementById(tabId).classList.add("active");
+            btn.classList.add("active");
+
+            if (tabId === "tab-carpetas-cursos") renderCarpetasAnos();
+            if (tabId === "tab-materias-estandar") renderMateriasEstandar();
+        }
+
+        // ================= USUARIOS =================
+        // ================= USUARIOS =================
+        async function obtenerUsuarios() {
+            let localUsers = JSON.parse(localStorage.getItem("user_db") || "[]");
+            try {
+                const res = await apiFetch("/users");
+                if (Array.isArray(res) && res.length > 0) {
+                    res.forEach(u => {
+                        const idx = localUsers.findIndex(lu => String(lu.id) === String(u.id) || lu.email === u.email);
+                        if (idx !== -1) {
+                            localUsers[idx] = { ...localUsers[idx], ...u };
+                        } else {
+                            localUsers.push(u);
+                        }
+                    });
+                }
+            } catch(err){
+                console.warn("API usuarios fallback desde almacenamiento local:", err.message);
+            }
+
+            if (localUsers.length === 0) {
+                localUsers = [
+                    { id: 1, name: "Admin Principal", nombre: "Admin", apellido: "Principal", dni: "11223344", email: "admin@tecnica.edu.ar", role_id: 6 },
+                    { id: 2, name: "Juan Pérez", nombre: "Juan", apellido: "Pérez", dni: "22334455", email: "profesor.juan@tecnica.edu.ar", role_id: 5 },
+                    { id: 3, name: "María Gómez", nombre: "María", apellido: "Gómez", dni: "33445566", email: "prof.maria@tecnica.edu.ar", role_id: 5 },
+                    { id: 4, name: "Lucas Alumno", nombre: "Lucas", apellido: "Alumno", dni: "44556677", email: "lucas@alumno.edu.ar", role_id: 4 }
+                ];
+            }
+            usuariosGlobales = localUsers;
+            localStorage.setItem("user_db", JSON.stringify(usuariosGlobales));
+            renderUsuariosFiltrados();
+            cargarProfesoresSelectModal();
+        }
+
+        function filtrarUsuariosPorRol(rol, btn) {
+            filtroRolActual = rol;
+            const container = btn.parentNode;
+            container.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            renderUsuariosFiltrados();
+        }
+
+        function getPanelesDeUsuario(u) {
+            if (u.mis_dashboards && Array.isArray(u.mis_dashboards) && u.mis_dashboards.length > 0) return u.mis_dashboards;
+            const rId = Number(u.role_id || u.role?.id || u.role);
+            if (rId === 6 || rId === 0) return [
+                { id: "admin", name: "⚙️ Admin" },
+                { id: "alumno", name: "🎓 Alumno" },
+                { id: "profesor", name: "👨‍🏫 Profesor" },
+                { id: "preceptor", name: "📋 Preceptor" }
+            ];
+            if (rId === 5) return [{ id: "profesor", name: "👨‍🏫 Profesor" }];
+            if (rId === 4) return [{ id: "alumno", name: "🎓 Alumno" }];
+            if (rId === 3) return [{ id: "preceptor", name: "📋 Preceptor" }];
+            if (rId === 2) return [{ id: "panol", name: "🔧 Pañol" }];
+            if (rId === 1) return [{ id: "ofalumnos", name: "📁 Oficina Alumnos" }];
+            return [];
+        }
+
+        function renderBadgesPanelesUser(u) {
+            const list = getPanelesDeUsuario(u);
+            if (!list || list.length === 0) return '<span style="color:var(--text-muted); font-size:0.8rem;">Por defecto</span>';
+            return list.map(p => {
+                let label = p.name || p.title || p.id || p;
+                return `<span class="badge badge-info" style="margin-right:4px; margin-bottom:4px; font-size:0.75rem;">${label}</span>`;
+            }).join("");
+        }
+
+        function renderUsuariosFiltrados() {
+            const list = document.getElementById("userList");
+            list.innerHTML = "";
+
+            const filtrados = usuariosGlobales.filter(u => {
+                if (filtroRolActual === "todos") return true;
+                const rId = String(u.role_id || u.role?.id || u.role);
+                return rId === String(filtroRolActual);
+            });
+
+            if (filtrados.length === 0) {
+                list.innerHTML = `<p style="color: var(--text-muted); grid-column: 1/-1;">No hay usuarios para el rol seleccionado.</p>`;
+                return;
+            }
+
+            filtrados.forEach(u => {
+                const roleName = u.role?.name || (u.role_id === 6 ? "Administrador" : u.role_id === 5 ? "Profesor" : u.role_id === 4 ? "Alumno" : u.role_id === 3 ? "Preceptor" : u.role_id === 2 ? "Pañol" : "Oficina Alumnos");
+                const displayName = u.name || `${u.nombre || ''} ${u.apellido || ''}`.trim() || 'Usuario';
+                const displayDni = u.dni ? `DNI: ${u.dni}` : 'DNI sin registrar';
+
+                const card = document.createElement("div");
+                card.className = "user-card";
+                card.innerHTML = `
+                    <h4 style="color: #fff; margin-bottom:4px;">${displayName}</h4>
+                    <p><strong>Email:</strong> ${u.email}</p>
+                    <p><strong>DNI:</strong> ${displayDni}</p>
+                    <p style="margin-top:4px; margin-bottom:8px;"><strong>Rol Principal:</strong> <span class="badge badge-info">${roleName}</span></p>
+                    <div style="font-size:0.8rem; margin-bottom:10px;">
+                        <strong style="color:var(--text-muted);">Paneles Permitidos:</strong>
+                        <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${renderBadgesPanelesUser(u)}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; border-top:1px solid var(--border-color); padding-top:10px;">
+                        <button class="btn btn-secondary" onclick="abrirModalEditarUsuario(${u.id})" style="padding:4px 8px; font-size:0.75rem;">✏️ Editar</button>
+                        <button class="btn btn-secondary" onclick="abrirModalAccesosUsuario(${u.id})" style="padding:4px 8px; font-size:0.75rem; color:var(--accent-gold);">🔑 Accesos</button>
+                        <button class="btn btn-secondary" onclick="eliminarUsuarioGlobal(${u.id})" style="padding:4px 8px; font-size:0.75rem; color:#ef4444;">🗑️ Eliminar</button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        // ================= MODALES DE EDICIÓN Y ACCESOS A PANELES =================
+        function abrirModalEditarUsuario(id) {
+            const u = usuariosGlobales.find(x => String(x.id) === String(id));
+            if (!u) return;
+            document.getElementById("editUserId").value = u.id;
+            document.getElementById("editUserName").value = u.nombre || u.name || "";
+            document.getElementById("editUserApellido").value = u.apellido || "";
+            document.getElementById("editUserDni").value = u.dni || "";
+            document.getElementById("editUserEmail").value = u.email || "";
+            document.getElementById("editUserPassword").value = "";
+            document.getElementById("editUserRole").value = String(u.role_id || u.role?.id || u.role || 4);
+            document.getElementById("userEditModal").classList.add("active");
+        }
+
+        function cerrarModalEditarUsuario() {
+            document.getElementById("userEditModal").classList.remove("active");
+        }
+
+        async function guardarEdicionUsuario(e) {
+            e.preventDefault();
+            const id = document.getElementById("editUserId").value;
+            const u = usuariosGlobales.find(x => String(x.id) === String(id));
+            if (!u) return;
+
+            u.nombre = document.getElementById("editUserName").value.trim();
+            u.apellido = document.getElementById("editUserApellido").value.trim();
+            u.name = `${u.nombre} ${u.apellido}`;
+            u.dni = document.getElementById("editUserDni").value.trim();
+            u.email = document.getElementById("editUserEmail").value.trim();
+            u.role_id = parseInt(document.getElementById("editUserRole").value);
+
+            const newPass = document.getElementById("editUserPassword").value;
+            if (newPass && newPass.trim() !== "") {
+                u.password = newPass.trim();
+                u.contrasena = newPass.trim();
+            }
+
+            // 1. Persistencia Inmediata Local
+            localStorage.setItem("user_db", JSON.stringify(usuariosGlobales));
+
+            const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+            if (String(currentUser.id) === String(u.id) || currentUser.email === u.email) {
+                Object.assign(currentUser, u);
+                localStorage.setItem("user", JSON.stringify(currentUser));
+                if (newPass && newPass.trim() !== "") {
+                    localStorage.setItem("offline_password", newPass.trim());
+                }
+            }
+
+            // 2. Intentar actualizar Backend Escolar local
+            try {
+                await apiFetch(`/users/${id}`, {
+                    method: "PUT",
+                    body: JSON.stringify(u)
+                });
+            } catch(err) {
+                console.warn("API escolar PUT /users offline:", err.message);
+            }
+
+            // 3. Sincronizar actualización con Supabase Central (tabla alumnos)
+            try {
+                const payload = {
+                    nombre: u.nombre,
+                    apellido: u.apellido,
+                    dni: u.dni,
+                    correo_electronico: u.email
+                };
+                if (newPass && newPass.trim() !== "") {
+                    payload.contrasena = newPass.trim();
+                }
+
+                await fetch(`${SUPABASE_URL}/rest/v1/alumnos?correo_electronico=eq.${encodeURIComponent(u.email)}`, {
+                    method: "PATCH",
+                    headers: {
+                        "apikey": SUPABASE_ANON_KEY,
+                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+            } catch(e) {
+                console.warn("Supabase PATCH alumno offline:", e);
+            }
+
+            alert(`✅ Datos y contraseña del usuario "${u.name}" actualizados correctamente.`);
+            cerrarModalEditarUsuario();
+            renderUsuariosFiltrados();
+        }
+
+        function abrirModalAccesosUsuario(id) {
+            const u = usuariosGlobales.find(x => Number(x.id) === Number(id));
+            if (!u) return;
+            document.getElementById("accessUserId").value = u.id;
+            document.getElementById("accessModalUserTitle").textContent = `Seleccione los dashboards autorizados para: ${u.name || u.email}`;
+
+            const actuales = getPanelesDeUsuario(u).map(p => (typeof p === 'string' ? p : p.id || p.url));
+            const ids = ["alumno", "preceptor", "profesor", "ofalumnos", "biblioteca", "panol", "admin"];
+            
+            ids.forEach(panelId => {
+                const chk = document.getElementById(`chk_${panelId}`);
+                if (chk) {
+                    chk.checked = actuales.some(a => String(a).includes(panelId));
+                }
+            });
+
+            document.getElementById("userAccessModal").classList.add("active");
+        }
+
+        function cerrarModalAccesosUsuario() {
+            document.getElementById("userAccessModal").classList.remove("active");
+        }
+
+        function guardarAccesosUsuario(e) {
+            e.preventDefault();
+            const id = document.getElementById("accessUserId").value;
+            const u = usuariosGlobales.find(x => Number(x.id) === Number(id));
+            if (!u) return;
+
+            const allPanels = [
+                { id: "alumno", name: "🎓 Campus Alumno", url: "dashboard_alumno.html" },
+                { id: "preceptor", name: "📋 Preceptoría", url: "dashboard_preceptor.html" },
+                { id: "profesor", name: "👨‍🏫 Panel Profesor", url: "dashboard_profesor.html" },
+                { id: "ofalumnos", name: "📁 Oficina de Alumnos", url: "dashboard_ofalumnos.html" },
+                { id: "biblioteca", name: "📚 Biblioteca Escolar", url: "dashboard_biblioteca.html" },
+                { id: "panol", name: "🔧 Pañol y Herramientas", url: "dashboard_panol.html" },
+                { id: "admin", name: "⚙️ Panel Administrador", url: "dashboard_admin.html" }
+            ];
+
+            const seleccionados = [];
+            allPanels.forEach(p => {
+                const chk = document.getElementById(`chk_${p.id}`);
+                if (chk && chk.checked) {
+                    seleccionados.push(p);
+                }
+            });
+
+            u.mis_dashboards = seleccionados;
+            localStorage.setItem("user_db", JSON.stringify(usuariosGlobales));
+
+            const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+            if (String(currentUser.id) === String(u.id) || currentUser.email === u.email) {
+                localStorage.setItem("mis_dashboards", JSON.stringify(seleccionados));
+                renderDashboardNavDropdown();
+                renderDynamicSidebar();
+            }
+
+            alert(`✅ Accesos a paneles actualizados para el usuario "${u.name || u.email}".`);
+            cerrarModalAccesosUsuario();
+            renderUsuariosFiltrados();
+        }
+
+        async function eliminarUsuarioGlobal(id) {
+            const u = usuariosGlobales.find(x => Number(x.id) === Number(id));
+            if (!u) return;
+
+            if (confirm(`¿Desea eliminar permanentemente al usuario "${u.name || u.email}"?`)) {
+                try {
+                    await apiFetch(`/users/${id}`, { method: "DELETE" });
+                } catch(e) {}
+
+                usuariosGlobales = usuariosGlobales.filter(x => Number(x.id) !== Number(id));
+                localStorage.setItem("user_db", JSON.stringify(usuariosGlobales));
+                alert(`✅ Usuario eliminado correctamente.`);
+                renderUsuariosFiltrados();
+            }
+        }
+
+        async function cargarRoles() {
+            try {
+                const roles = await apiFetch("/roles");
+                const select = document.getElementById("newRole");
+                select.innerHTML = '<option value="">Seleccionar rol</option>';
+                roles.forEach(role => {
+                    select.innerHTML += `<option value="${role.id}">${role.name}</option>`;
+                });
+            } catch(err) {
+                const select = document.getElementById("newRole");
+                select.innerHTML = `
+                    <option value="">Seleccionar rol</option>
+                    <option value="4">Alumno</option>
+                    <option value="5">Profesor</option>
+                    <option value="3">Preceptor</option>
+                    <option value="1">Oficina de Alumnos</option>
+                    <option value="2">Pañol</option>
+                    <option value="6">Administrador</option>
+                `;
+            }
+        }
+
+        document.getElementById("createUserForm").addEventListener("submit", async function(e){
+            e.preventDefault();
+            const nombre = document.getElementById("newName").value.trim();
+            const apellido = document.getElementById("newApellido").value.trim();
+            const dni = document.getElementById("newDni").value.trim();
+            const email = document.getElementById("newEmail").value.trim();
+            const password = document.getElementById("newPassword").value;
+            const role_id = parseInt(document.getElementById("newRole").value);
+
+            if (!role_id) { alert("Selecciona un rol válido"); return; }
+
+            const fullName = `${nombre} ${apellido}`;
+
+            // 1. Backend Local
+            try {
+                await apiFetch("/users", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        name: fullName,
+                        nombre: nombre,
+                        apellido: apellido,
+                        dni: dni,
+                        email: email,
+                        password: password,
+                        role_id: role_id
+                    })
+                });
+            } catch(err) {
+                console.warn("Creación local API escolar:", err.message);
+            }
+
+            // 2. Registro Centralizado en Supabase (tabla alumnos)
+            try {
+                const supResp = await fetch(`${SUPABASE_URL}/rest/v1/alumnos`, {
+                    method: "POST",
+                    headers: {
+                        "apikey": SUPABASE_ANON_KEY,
+                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+                        "Content-Type": "application/json",
+                        "Prefer": "return=minimal"
+                    },
+                    body: JSON.stringify({
+                        nombre: nombre,
+                        apellido: apellido,
+                        dni: dni,
+                        correo_electronico: email,
+                        contrasena: password,
+                        escuela_id: 1
+                    })
+                });
+                if (supResp.ok) {
+                    console.log("✅ Usuario registrado exitosamente en Supabase central.");
+                }
+            } catch(e) {
+                console.warn("Error al guardar en Supabase:", e);
+            }
+
+            const nuevoUsuario = {
+                id: Date.now(),
+                name: fullName,
+                nombre: nombre,
+                apellido: apellido,
+                dni: dni,
+                email: email,
+                role_id: role_id,
+                password: password,
+                contrasena: password
+            };
+            usuariosGlobales.push(nuevoUsuario);
+            localStorage.setItem("user_db", JSON.stringify(usuariosGlobales));
+
+            alert(`✅ Usuario "${fullName}" (DNI: ${dni}) registrado exitosamente.`);
+            this.reset();
+            renderUsuariosFiltrados();
+            cargarProfesoresSelectModal();
+        });
+
+        // ================= GESTIÓN DE CARPETAS DE AÑO Y CURSOS =================
+        function getAnioCurso(c) {
+            if (!c) return 0;
+            if (c.anio !== undefined && !isNaN(Number(c.anio)) && Number(c.anio) > 0) return Number(c.anio);
+            if (c.year !== undefined && !isNaN(Number(c.year)) && Number(c.year) > 0) return Number(c.year);
+            const text = c.nombre || c.name || "";
+            const match = text.match(/(\d+)°?/);
+            if (match) return Number(match[1]);
+            return 0;
+        }
+
+        async function cargarCursos() {
+            let localCursos = JSON.parse(localStorage.getItem("cursos_db") || "[]");
+            try {
+                const res = await apiFetch("/cursos");
+                if (Array.isArray(res) && res.length > 0) {
+                    res.forEach(c => {
+                        if (!localCursos.some(lc => String(lc.id) === String(c.id))) {
+                            localCursos.push(c);
+                        }
+                    });
+                }
+            } catch(e) {}
+
+            if (localCursos.length === 0) {
+                localCursos = [
+                    { id: 1, anio: 1, division: "A", nombre: "1° Año A", turno: "Mañana" },
+                    { id: 2, anio: 1, division: "B", nombre: "1° Año B", turno: "Tarde" },
+                    { id: 3, anio: 2, division: "A", nombre: "2° Año A", turno: "Mañana" }
+                ];
+            }
+            cursosGlobales = localCursos;
+            localStorage.setItem("cursos_db", JSON.stringify(cursosGlobales));
+            renderCarpetasAnos();
+            if (anoSeleccionado) renderDivisionesAno();
+        }
+
+        function renderCarpetasAnos() {
+            const grid = document.getElementById("foldersGrid");
+            grid.innerHTML = "";
+
+            for (let i = 1; i <= 7; i++) {
+                const cursosAno = cursosGlobales.filter(c => getAnioCurso(c) === i);
+                const card = document.createElement("div");
+                card.className = "folder-card";
+                card.onclick = () => abrirCarpetaAno(i);
+                card.innerHTML = `
+                    <div class="folder-icon">📁</div>
+                    <div class="folder-info">
+                        <h4>${i}° Año Lectivo</h4>
+                        <p>${cursosAno.length} División(es) registrada(s)</p>
+                    </div>
+                `;
+                grid.appendChild(card);
+            }
+        }
+
+        function abrirCarpetaAno(anio) {
+            anoSeleccionado = anio;
+            document.getElementById("folderDetailTitle").textContent = `📁 Cursos y Divisiones de ${anio}° Año`;
+            document.getElementById("cursoAnoId").value = anio;
+            document.getElementById("folderDetailArea").style.display = "block";
+            document.getElementById("folderDetailArea").scrollIntoView({ behavior: 'smooth' });
+            renderDivisionesAno();
+        }
+
+        function cerrarDetalleCarpeta() {
+            document.getElementById("folderDetailArea").style.display = "none";
+            anoSeleccionado = null;
+        }
+
+        function renderDivisionesAno() {
+            const container = document.getElementById("listaDivisionesAno");
+            container.innerHTML = "";
+
+            if (!anoSeleccionado) return;
+
+            const cursos = cursosGlobales.filter(c => getAnioCurso(c) === anoSeleccionado);
+            if (cursos.length === 0) {
+                container.innerHTML = `<p style="color: var(--text-muted);">No hay divisiones ni cursos creados para ${anoSeleccionado}° Año aún.</p>`;
+                return;
+            }
+
+            cursos.forEach(c => {
+                const div = document.createElement("div");
+                div.className = "division-card";
+                div.innerHTML = `
+                    <div>
+                        <h4 style="color:#fff; margin:0;">${c.nombre || c.name || `${getAnioCurso(c)}° Año ${c.division}`}</h4>
+                        <p style="margin:4px 0 0 0; font-size:0.8rem; color:var(--text-muted);">Turno: ${c.turno || c.shift || 'Mañana'}</p>
+                    </div>
+                    <button class="btn btn-primary" onclick="abrirCursoGestorModal(${c.id})" style="padding:6px 12px; font-size:0.85rem;">
+                        📘 Abrir Materias
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        async function crearCursoEnAno(e) {
+            e.preventDefault();
+            let anio = parseInt(document.getElementById("cursoAnoId").value);
+            if (isNaN(anio) && anoSeleccionado) anio = anoSeleccionado;
+            if (isNaN(anio)) anio = 1;
+
+            const division = document.getElementById("cursoDivisionInput").value.trim();
+            const turno = document.getElementById("cursoTurnoInput").value;
+            const nombre = `${anio}° Año ${division}`;
+
+            const nuevoCurso = {
+                id: Date.now(),
+                nombre: nombre,
+                name: nombre,
+                anio: anio,
+                year: anio,
+                division: division,
+                turno: turno,
+                shift: turno
+            };
+
+            try {
+                const created = await apiFetch("/cursos", {
+                    method: "POST",
+                    body: JSON.stringify(nuevoCurso)
+                });
+                if (created && created.id) nuevoCurso.id = created.id;
+            } catch(err) {
+                console.warn("Creación local de curso:", err.message);
+            }
+
+            cursosGlobales.push(nuevoCurso);
+            localStorage.setItem("cursos_db", JSON.stringify(cursosGlobales));
+
+            alert(`✅ Curso "${nombre}" registrado correctamente.`);
+            document.getElementById("formCrearCursoAno").reset();
+            document.getElementById("cursoAnoId").value = anio;
+            renderCarpetasAnos();
+            renderDivisionesAno();
+        }
+
+        // ================= PLANTILLAS DE MATERIAS ESTÁNDAR =================
+        function renderMateriasEstandar() {
+            const container = document.getElementById("contenedorMateriasEstandar");
+            container.innerHTML = "";
+
+            for (let i = 1; i <= 7; i++) {
+                const materiasAño = materiasEstandarGlobales.filter(m => Number(m.anio) === i);
+                const block = document.createElement("div");
+                block.style.marginBottom = "16px";
+                block.style.background = "rgba(255,255,255,0.02)";
+                block.style.padding = "16px";
+                block.style.borderRadius = "var(--radius-sm)";
+                block.style.border = "1px solid var(--border-color)";
+
+                let listHtml = materiasAño.length === 0 ? '<span style="font-size:0.85rem; color:var(--text-muted);">Sin materias plantilla.</span>' : 
+                    materiasAño.map(m => `
+                        <div style="display:inline-flex; align-items:center; gap:6px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3); color: var(--info); padding: 4px 10px; border-radius: 20px; font-size: 0.85rem; margin-right: 8px; margin-bottom: 8px;">
+                            <span>${m.nombre}</span>
+                            <button onclick="eliminarMateriaEstandar(${m.id})" style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:bold; padding:0 2px; line-height:1;" title="Eliminar materia plantilla">✕</button>
+                        </div>
+                    `).join("");
+
+                block.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h4 style="color:var(--accent-gold); margin:0;">${i}° Año Lectivo</h4>
+                        ${materiasAño.length > 0 ? `<button class="btn btn-secondary" onclick="vaciarMateriasEstandarAno(${i})" style="color:#ef4444; padding:2px 8px; font-size:0.75rem;">🗑️ Vaciar Plantilla</button>` : ''}
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap;">${listHtml}</div>
+                `;
+                container.appendChild(block);
+            }
+        }
+
+        function crearMateriaEstandar(e) {
+            e.preventDefault();
+            const anio = parseInt(document.getElementById("estandarAnioSelect").value);
+            const nombre = document.getElementById("estandarNombreInput").value.trim();
+
+            const nueva = { id: Date.now(), anio, nombre };
+            materiasEstandarGlobales.push(nueva);
+            localStorage.setItem("materias_estandar_db", JSON.stringify(materiasEstandarGlobales));
+            alert(`✅ Materia plantilla "${nombre}" agregada a ${anio}° Año.`);
+            document.getElementById("estandarNombreInput").value = "";
+            renderMateriasEstandar();
+        }
+
+        function eliminarMateriaEstandar(id) {
+            materiasEstandarGlobales = materiasEstandarGlobales.filter(m => Number(m.id) !== Number(id));
+            localStorage.setItem("materias_estandar_db", JSON.stringify(materiasEstandarGlobales));
+            renderMateriasEstandar();
+        }
+
+        function vaciarMateriasEstandarAno(anio) {
+            if (confirm(`¿Eliminar TODAS las materias plantilla del ${anio}° Año?`)) {
+                materiasEstandarGlobales = materiasEstandarGlobales.filter(m => Number(m.anio) !== Number(anio));
+                localStorage.setItem("materias_estandar_db", JSON.stringify(materiasEstandarGlobales));
+                renderMateriasEstandar();
+            }
+        }
+
+        async function aplicarMateriasEstandarAAno() {
+            if (!anoSeleccionado) return;
+            const plantilla = materiasEstandarGlobales.filter(m => Number(m.anio) === anoSeleccionado);
+            if (plantilla.length === 0) {
+                alert(`No hay materias estándar definidas para ${anoSeleccionado}° Año aún. Agregue primero materias en la pestaña 'Plantilla de Materias Estándar'.`);
+                return;
+            }
+
+            const cursosDelAño = cursosGlobales.filter(c => Number(c.anio) === anoSeleccionado);
+            if (cursosDelAño.length === 0) {
+                alert(`No hay divisiones ni cursos registrados en ${anoSeleccionado}° Año.`);
+                return;
+            }
+
+            let agregadasCount = 0;
+            cursosDelAño.forEach(curso => {
+                plantilla.forEach(mat => {
+                    materiasGlobales.push({
+                        id: Date.now() + Math.floor(Math.random() * 1000),
+                        curso_id: curso.id,
+                        nombre: mat.nombre,
+                        profesor_id: null,
+                        profesor_nombre: "Sin Asignar"
+                    });
+                    agregadasCount++;
+                });
+            });
+
+            localStorage.setItem("materias_db", JSON.stringify(materiasGlobales));
+            alert(`⚡ Se aplicaron ${agregadasCount} materias estándar para todos los cursos de ${anoSeleccionado}° Año.`);
+        }
+
+        // ================= GESTOR DE CURSO ESPECÍFICO (MODAL) =================
+        async function cargarMateriasGeneral() {
+            try {
+                const res = await apiFetch("/materias");
+                materiasGlobales = res || [];
+            } catch(e) {
+                materiasGlobales = JSON.parse(localStorage.getItem("materias_db") || "[]");
+            }
+        }
+
+        function cargarProfesoresSelectModal() {
+            const select = document.getElementById("nuevaMateriaProfesor");
+            if (!select) return;
+            const profesores = usuariosGlobales.filter(u => u.role_id === 5 || u.role?.name === "Profesor");
+            select.innerHTML = '<option value="">Seleccionar Profesor (Opcional)</option>';
+            profesores.forEach(p => {
+                select.innerHTML += `<option value="${p.id}">${p.name || `${p.nombre || ''} ${p.apellido || ''}`}</option>`;
+            });
+        }
+
+        function abrirCursoGestorModal(cursoId) {
+            cursoSeleccionadoActual = cursosGlobales.find(c => Number(c.id) === Number(cursoId));
+            if (!cursoSeleccionadoActual) return;
+
+            document.getElementById("modalCursoTitulo").textContent = `📘 Gestor de Materias: ${cursoSeleccionadoActual.nombre || `${cursoSeleccionadoActual.anio}° Año ${cursoSeleccionadoActual.division}`}`;
+            renderMateriasDeCursoModal();
+            document.getElementById("cursoGestorModal").classList.add("active");
+        }
+
+        function cerrarCursoGestorModal() {
+            document.getElementById("cursoGestorModal").classList.remove("active");
+            cursoSeleccionadoActual = null;
+        }
+
+        function renderMateriasDeCursoModal() {
+            const tbody = document.getElementById("tablaMateriasCursoActual");
+            tbody.innerHTML = "";
+
+            if (!cursoSeleccionadoActual) return;
+
+            const materias = materiasGlobales.filter(m => Number(m.curso_id) === Number(cursoSeleccionadoActual.id));
+            if (materias.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color: var(--text-muted);">Este curso no tiene materias asignadas aún.</td></tr>';
+                return;
+            }
+
+            materias.forEach(m => {
+                const profesoresOptions = usuariosGlobales
+                    .filter(u => u.role_id === 5 || u.role?.name === "Profesor")
+                    .map(p => `<option value="${p.id}" ${Number(p.id) === Number(m.profesor_id) ? 'selected' : ''}>${p.name || `${p.nombre || ''} ${p.apellido || ''}`}</option>`)
+                    .join("");
+
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td style="font-weight:600; color:#fff;">${m.nombre}</td>
+                    <td>
+                        <select onchange="modificarProfesorMateria(${m.id}, this.value)" style="padding:4px; font-size:0.85rem;">
+                            <option value="">Sin Asignar</option>
+                            ${profesoresOptions}
+                        </select>
+                    </td>
+                    <td>
+                        <button class="btn btn-secondary" onclick="eliminarMateriaDeCurso(${m.id})" style="padding:4px 8px; font-size:0.8rem; color:#ef4444;">✕ Eliminar</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function agregarMateriaACursoActual() {
+            const nombre = document.getElementById("nuevaMateriaNombre").value.trim();
+            const profesorId = document.getElementById("nuevaMateriaProfesor").value;
+            const profObj = usuariosGlobales.find(u => Number(u.id) === Number(profesorId));
+
+            if (!nombre) { alert("Ingrese el nombre de la materia."); return; }
+
+            const nuevaMateria = {
+                id: Date.now(),
+                curso_id: cursoSeleccionadoActual.id,
+                nombre: nombre,
+                profesor_id: profesorId ? parseInt(profesorId) : null,
+                profesor_nombre: profObj ? (profObj.name || `${profObj.nombre} ${profObj.apellido}`) : "Sin Asignar"
+            };
+
+            try {
+                await apiFetch("/materias", {
+                    method: "POST",
+                    body: JSON.stringify(nuevaMateria)
+                });
+            } catch(e) {}
+
+            materiasGlobales.push(nuevaMateria);
+            localStorage.setItem("materias_db", JSON.stringify(materiasGlobales));
+            document.getElementById("nuevaMateriaNombre").value = "";
+            renderMateriasDeCursoModal();
+        }
+
+        function modificarProfesorMateria(materiaId, profesorId) {
+            const mat = materiasGlobales.find(m => Number(m.id) === Number(materiaId));
+            if (mat) {
+                mat.profesor_id = profesorId ? parseInt(profesorId) : null;
+                const prof = usuariosGlobales.find(u => Number(u.id) === Number(profesorId));
+                mat.profesor_nombre = prof ? (prof.name || `${prof.nombre} ${prof.apellido}`) : "Sin Asignar";
+                localStorage.setItem("materias_db", JSON.stringify(materiasGlobales));
+            }
+        }
+
+        function eliminarMateriaDeCurso(materiaId) {
+            materiasGlobales = materiasGlobales.filter(m => Number(m.id) !== Number(materiaId));
+            localStorage.setItem("materias_db", JSON.stringify(materiasGlobales));
+            renderMateriasDeCursoModal();
+        }
+
+        function vaciarMateriasDeCursoActual() {
+            if (!cursoSeleccionadoActual) return;
+            if (confirm(`¿Eliminar TODAS las materias asignadas al curso "${cursoSeleccionadoActual.nombre || `${cursoSeleccionadoActual.anio}° Año ${cursoSeleccionadoActual.division}`}"?`)) {
+                materiasGlobales = materiasGlobales.filter(m => Number(m.curso_id) !== Number(cursoSeleccionadoActual.id));
+                localStorage.setItem("materias_db", JSON.stringify(materiasGlobales));
+                renderMateriasDeCursoModal();
+            }
+        }
+
+        document.getElementById("logoutLink").addEventListener("click", () => {
+            sessionStorage.clear();
+            localStorage.clear();
+            window.location.href = "index.html";
+        });
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            const hamburgerBtn = document.getElementById("hamburgerBtn");
+            const sidebarDrawer = document.getElementById("sidebarDrawer");
+            const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+            const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+            if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+                hamburgerBtn.addEventListener("click", () => {
+                    sidebarDrawer.classList.add("open");
+                    sidebarBackdrop.classList.add("open");
+                });
+                const closeSidebar = () => {
+                    sidebarDrawer.classList.remove("open");
+                    sidebarBackdrop.classList.remove("open");
+                };
+                if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+                sidebarBackdrop.addEventListener("click", closeSidebar);
+            }
+
+            cargarRoles();
+            await obtenerUsuarios();
+            await cargarCursos();
+            await cargarMateriasGeneral();
+        });
+    </script>
+</body>
+</html>

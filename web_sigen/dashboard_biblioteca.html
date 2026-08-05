@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biblioteca - Mi Técnica</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('biblioteca');
+    }
+</script>
+</head>
+<body>
+
+    <!-- MENÚ LATERAL DRAWER -->
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+<header class="main-header">
+    <div class="header-left-group">
+        <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+    </div>
+    <div class="title-header">Biblioteca Escolar</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="dash-switcher">
+                <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                    🎛️ Cambiar Panel ▼
+                </button>
+                <div id="dashDropdown" class="dash-dropdown"></div>
+            </div>
+            <button onclick="logout()" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <h2 class="section-title">Gestión de Biblioteca</h2>
+
+        <div class="flex-container">
+            <!-- Registrar Préstamo de Libro -->
+            <div class="form-card">
+                <h3>Registrar Préstamo</h3>
+                <p style="color: #666; margin-bottom: 15px; font-size: 0.9rem;">Entregar libro a un docente o alumno</p>
+                <form id="book-loan-form">
+                    <div class="form-group">
+                        <label for="loan-book">Seleccionar Libro</label>
+                        <select id="loan-book" required>
+                            <option value="">Cargando libros...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="loan-user">Usuario Solicitante</label>
+                        <select id="loan-user" required>
+                            <option value="">Cargando usuarios...</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">Asignar Préstamo</button>
+                </form>
+            </div>
+
+            <!-- Registrar Nuevo Libro -->
+            <div class="form-card">
+                <h3>Ingresar Nuevo Libro</h3>
+                <p style="color: #666; margin-bottom: 15px; font-size: 0.9rem;">Añadir un ejemplar a la colección</p>
+                <form id="book-form">
+                    <div class="form-group">
+                        <label for="book-title">Título del Libro</label>
+                        <input type="text" id="book-title" placeholder="Ej: Don Quijote" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="book-author">Autor</label>
+                        <input type="text" id="book-author" placeholder="Ej: Miguel de Cervantes" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="book-isbn">ISBN / Código</label>
+                        <input type="text" id="book-isbn" placeholder="Ej: 978-...">
+                    </div>
+                    <div class="form-group">
+                        <label for="book-copies">Ejemplares totales</label>
+                        <input type="number" id="book-copies" min="1" value="1" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary" style="width:100%;">Agregar Libro</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Catálogo de Libros -->
+        <h3 class="section-title">Catálogo y Disponibilidad</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Autor</th>
+                        <th>ISBN</th>
+                        <th>Ejemplares Totales</th>
+                        <th>Disponibles</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody id="books-list">
+                    <tr><td colspan="7" class="text-center">Cargando catálogo...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Préstamos de Libros -->
+        <h3 class="section-title">Historial de Préstamos de Biblioteca</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Libro</th>
+                        <th>Autor</th>
+                        <th>Usuario</th>
+                        <th>Fecha Préstamo</th>
+                        <th>Fecha Devolución</th>
+                        <th>Estado</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="book-loans-list">
+                    <tr><td colspan="8" class="text-center">Cargando préstamos de libros...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>🏫 E.E.S.T. N°1 Muñiz</h4>
+                <p>Escuela de Educación Secundaria Técnica N°1 "Nuestra Señora del Valle".<br>
+                Institución pública estatal con más de 75 años formando técnicos en el partido de San Miguel.</p>
+            </div>
+            <div class="footer-section">
+                <h4>🔗 Navegación</h4>
+                <ul>
+                    <li><a href="index.html">🏠 Inicio</a></li>
+                    <li><a href="#" onclick="logout()">🚪 Cerrar Sesión</a></li>
+                </ul>
+            </div>
+            <div class="footer-section">
+                <h4>📞 Contacto y Soporte</h4>
+                <ul>
+                    <li>📍 Farías 480, Muñiz (San Miguel)</li>
+                    <li>📞 (011) 4664-0516</li>
+                    <li>✉️ soporte.sigen@gmail.com (Soporte Técnico)</li>
+                    <li>📅 Fundada en 1949</li>
+                </ul>
+                <div class="footer-social" style="margin-top: 10px;">
+                    <a href="https://www.instagram.com/alejogarcia.dev?igsh=bzl0ZGlhd2E3MXJl" target="_blank" class="social-btn instagram" style="color: var(--primary-color); text-decoration: none; font-weight: bold;">
+                        <span>📸</span> Instagram del dev
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 E.E.S.T. N°1 Muñiz — Portal Institucional |
+            Desarrollado por
+            <a href="https://github.com/alejogarciaDev" target="_blank" class="dev-name" style="color: var(--primary-color); text-decoration: none; font-weight: bold;">Alejo García</a>
+            <a href="https://www.instagram.com/alejogarcia.dev?igsh=bzl0ZGlhd2E3MXJl" target="_blank" class="dev-ig" title="Instagram" style="color: inherit; margin-left: 6px; vertical-align: middle;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:middle; display: inline-block;">
+                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+              </svg>
+            </a>
+            </p>
+        </div>
+    </footer>
+
+    <script>
+        if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('biblioteca'); } else { window.location.replace('index.html'); }
+        async function loadLibraryData() {
+            try {
+                // Load books
+                const books = await apiFetch("/biblioteca/libros");
+                const bookSelect = document.getElementById("loan-book");
+                const booksList = document.getElementById("books-list");
+
+                if (books.length === 0) {
+                    bookSelect.innerHTML = '<option value="">No hay libros disponibles</option>';
+                    booksList.innerHTML = '<tr><td colspan="7" class="text-center">No hay libros en el catálogo</td></tr>';
+                } else {
+                    bookSelect.innerHTML = '<option value="">Seleccione...</option>' +
+                        books.map(b => `<option value="${b.id}" ${b.copias_disponibles <= 0 ? 'disabled' : ''}>${b.titulo} (${b.copias_disponibles} disp.)</option>`).join("");
+                    
+                    booksList.innerHTML = books.map(b => `
+                        <tr>
+                            <td>${b.id}</td>
+                            <td><strong>${b.titulo}</strong></td>
+                            <td>${b.autor}</td>
+                            <td>${b.isbn || '-'}</td>
+                            <td>${b.copias_totales}</td>
+                            <td>${b.copias_disponibles}</td>
+                            <td>
+                                <span class="badge ${b.copias_disponibles > 0 ? 'badge-returned' : 'badge-pending'}">
+                                    ${b.copias_disponibles > 0 ? 'Disponible' : 'Sin Stock'}
+                                </span>
+                            </td>
+                        </tr>
+                    `).join("");
+                }
+
+                // Load users
+                const users = await apiFetch("/users");
+                const userSelect = document.getElementById("loan-user");
+                userSelect.innerHTML = '<option value="">Seleccione...</option>' + 
+                    users.map(u => `<option value="${u.id}">${u.name} (${u.email})</option>`).join("");
+
+                // Load book loans
+                const loans = await apiFetch("/biblioteca/prestamos");
+                const bookLoansList = document.getElementById("book-loans-list");
+                if (loans.length === 0) {
+                    bookLoansList.innerHTML = '<tr><td colspan="8" class="text-center">No hay préstamos registrados</td></tr>';
+                } else {
+                    bookLoansList.innerHTML = loans.map(l => `
+                        <tr>
+                            <td>${l.id}</td>
+                            <td><strong>${l.libro_titulo}</strong></td>
+                            <td>${l.libro_autor}</td>
+                            <td>${l.user_name}</td>
+                            <td>${l.fecha_prestamo || '-'}</td>
+                            <td>${l.fecha_devolucion || '-'}</td>
+                            <td>
+                                <span class="badge ${l.devuelto ? 'badge-returned' : 'badge-pending'}">
+                                    ${l.devuelto ? 'Devuelto' : 'Activo'}
+                                </span>
+                            </td>
+                            <td>
+                                ${!l.devuelto ? `<button class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.8rem;" onclick="returnBook(${l.id})">Devolver</button>` : '-'}
+                            </td>
+                        </tr>
+                    `).join("");
+                }
+            } catch(e) {
+                console.error("Error al cargar biblioteca:", e);
+            }
+        }
+
+        async function returnBook(id) {
+            if (confirm("¿Confirmar devolución de libro?")) {
+                try {
+                    await apiFetch(`/biblioteca/prestamos/${id}/devolver`, { method: "POST" });
+                    loadLibraryData();
+                } catch(e) {
+                    alert("Error: " + e.message);
+                }
+            }
+        }
+
+        document.getElementById("book-loan-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const libro_id = parseInt(document.getElementById("loan-book").value);
+            const user_id = parseInt(document.getElementById("loan-user").value);
+            try {
+                await apiFetch("/biblioteca/prestamos", {
+                    method: "POST",
+                    body: JSON.stringify({ libro_id, user_id })
+                });
+                alert("Préstamo de libro registrado con éxito");
+                document.getElementById("book-loan-form").reset();
+                loadLibraryData();
+            } catch(err) {
+                alert("Error: " + err.message);
+            }
+        });
+
+        document.getElementById("book-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const titulo = document.getElementById("book-title").value;
+            const autor = document.getElementById("book-author").value;
+            const isbn = document.getElementById("book-isbn").value;
+            const copias_totales = parseInt(document.getElementById("book-copies").value);
+            try {
+                await apiFetch("/biblioteca/libros", {
+                    method: "POST",
+                    body: JSON.stringify({ titulo, autor, isbn, copias_totales })
+                });
+                alert("Libro añadido al catálogo");
+                document.getElementById("book-form").reset();
+                loadLibraryData();
+            } catch(err) {
+                alert("Error: " + err.message);
+            }
+        });
+
+        function logout(){localStorage.removeItem("token");localStorage.removeItem("user");window.location.href="login.html";}
+        document.addEventListener("DOMContentLoaded", () => {
+            const hamburgerBtn = document.getElementById("hamburgerBtn");
+            const sidebarDrawer = document.getElementById("sidebarDrawer");
+            const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+            const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+            if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+                hamburgerBtn.addEventListener("click", () => {
+                    sidebarDrawer.classList.add("open");
+                    sidebarBackdrop.classList.add("open");
+                });
+                const closeSidebar = () => {
+                    sidebarDrawer.classList.remove("open");
+                    sidebarBackdrop.classList.remove("open");
+                };
+                if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+                sidebarBackdrop.addEventListener("click", closeSidebar);
+            }
+
+            loadLibraryData();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oficina de Alumnos - Mi Técnica</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('ofalumnos');
+    }
+</script>
+</head>
+<body>
+
+<!-- MENÚ LATERAL DRAWER -->
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+<!-- HEADER -->
+<header class="main-header">
+    <div class="header-left-group">
+        <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+    </div>
+    <div class="title-header">Oficina de Alumnos</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="dash-switcher">
+                <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                    🎛️ Cambiar Panel ▼
+                </button>
+                <div id="dashDropdown" class="dash-dropdown"></div>
+            </div>
+            <button onclick="localStorage.clear(); sessionStorage.clear(); window.location.href='index.html';" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">Gestión de Alumnos y Legajos Digitales</h2>
+
+        <div class="flex-container">
+            <!-- CREAR ALUMNO -->
+            <div class="form-card">
+                <h3>Crear Nuevo Alumno</h3>
+                <div class="form-group">
+                    <label>DNI del Alumno</label>
+                    <input id="nuevoDni" placeholder="Número de DNI">
+                </div>
+                <div class="form-group">
+                    <label>Nombre</label>
+                    <input id="nuevoNombre" placeholder="Nombre completo">
+                </div>
+                <div class="form-group">
+                    <label>Apellido</label>
+                    <input id="nuevoApellido" placeholder="Apellido">
+                </div>
+                <button class="btn btn-primary" onclick="crearAlumno()" style="width: 100%;">➕ Crear Alumno</button>
+            </div>
+
+            <!-- BUSCAR ALUMNO -->
+            <div class="form-card">
+                <h3>Buscar Alumno</h3>
+                <div class="form-group">
+                    <label>DNI de Búsqueda</label>
+                    <input id="dniBusqueda" placeholder="Ingrese DNI...">
+                </div>
+                <button class="btn btn-primary" onclick="buscarAlumno()" style="width: 100%;">🔍 Buscar Alumno</button>
+
+                <div id="infoAlumno" style="margin-top: 20px;"></div>
+            </div>
+        </div>
+
+        <!-- LEGAJO DIGITAL Y ARCHIVOS -->
+        <section class="admin-section">
+            <h3>Legajo Digital del Alumno</h3>
+
+            <div class="form-inline" style="margin-bottom: 20px;">
+                <div style="flex: 1; min-width: 200px;">
+                    <input id="dniArchivo" placeholder="DNI del Alumno">
+                </div>
+                <button class="btn btn-secondary" onclick="cargarArchivos()">📁 Ver Legajo</button>
+            </div>
+
+            <div class="form-inline" style="background: rgba(255,255,255,0.02); padding: 20px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 20px;">
+                <div style="flex: 1; min-width: 250px;">
+                    <label style="display:block; margin-bottom:6px; font-weight:600; color:var(--text-muted);">Adjuntar Documento o Certificado</label>
+                    <input type="file" id="fileAlumno">
+                </div>
+                <div style="align-self: flex-end;">
+                    <button class="btn btn-primary" onclick="subirArchivo()">📤 Subir Archivo</button>
+                </div>
+            </div>
+
+            <div id="listaArchivos" class="tools-grid">
+                <p style="color: var(--text-muted);">Ingrese un DNI y haga clic en "Ver Legajo" para listar los archivos subidos.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>SIGEN - Oficina de Alumnos</h4>
+                <p>Gestión de matrículas, legajos y certificados estudiantiles.</p>
+            </div>
+            <div class="footer-section">
+                <h4>Enlaces</h4>
+                <ul>
+                    <li><a href="index.html">Inicio</a></li>
+                    <li><a href="dashboard_preceptor.html">Preceptoría</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 SIGEN | Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('ofalumnos'); } else { window.location.replace('index.html'); }
+        const API_URL = localStorage.getItem("SIGEN_API_BASE") || "http://127.0.0.1:8001";
+
+        function getAuthHeaders() {
+            const user_id = sessionStorage.getItem("user_id") || "1";
+            const role = sessionStorage.getItem("role") || "1";
+
+            return {
+                "Content-Type": "application/json",
+                "x-user-id": user_id,
+                "x-role": role,
+                "bypass-tunnel-reminder": "true"
+            };
+        }
+
+        async function crearAlumno() {
+            const dni = document.getElementById("nuevoDni").value;
+            const nombre = document.getElementById("nuevoNombre").value;
+            const apellido = document.getElementById("nuevoApellido").value;
+
+            if (!dni || !nombre || !apellido) {
+                alert("Por favor complete todos los campos.");
+                return;
+            }
+
+            try {
+                const res = await fetch(`${API_URL}/alumnos/`, {
+                    method: "POST",
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({ dni, nombre, apellido })
+                });
+
+                if (!res.ok) throw new Error("Error al crear alumno");
+
+                alert("Alumno creado exitosamente.");
+                document.getElementById("nuevoDni").value = "";
+                document.getElementById("nuevoNombre").value = "";
+                document.getElementById("nuevoApellido").value = "";
+            } catch(err) {
+                alert(err.message);
+            }
+        }
+
+        async function buscarAlumno() {
+            const dni = document.getElementById("dniBusqueda").value;
+            const div = document.getElementById("infoAlumno");
+
+            if (!dni) { alert("Ingrese un DNI"); return; }
+
+            try {
+                const res = await fetch(`${API_URL}/alumnos/${dni}`, {
+                    headers: getAuthHeaders()
+                });
+
+                if (!res.ok) {
+                    div.innerHTML = `<div class="user-card" style="border-color: var(--error);"><h4 style="color:var(--error);">No Encontrado</h4><p>No existe alumno registrado con el DNI ${dni}.</p></div>`;
+                    return;
+                }
+
+                const data = await res.json();
+                div.innerHTML = `
+                    <div class="user-card" style="border-color: var(--accent-gold);">
+                        <h4 style="color:#fff;">${data.nombre} ${data.apellido}</h4>
+                        <p><strong>DNI:</strong> ${data.dni}</p>
+                        <p><strong>Estado:</strong> <span class="badge badge-presente">Alumno Regular</span></p>
+                    </div>
+                `;
+            } catch (e) {
+                div.innerHTML = `<div class="user-card"><h4 style="color:#fff;">Resultado Demo</h4><p>Alumno DNI: ${dni}</p></div>`;
+            }
+        }
+
+        async function subirArchivo() {
+            const dni = document.getElementById("dniArchivo").value;
+            const fileInput = document.getElementById("fileAlumno");
+            const file = fileInput.files[0];
+
+            if (!dni || !file) {
+                alert("Seleccione un alumno y un archivo para subir.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const headers = getAuthHeaders();
+            delete headers["Content-Type"];
+
+            try {
+                const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+                    method: "POST",
+                    headers: headers,
+                    body: formData
+                });
+
+                if (!res.ok) {
+                    const err = await res.text();
+                    throw new Error(err);
+                }
+
+                alert("Archivo subido correctamente al legajo.");
+                fileInput.value = "";
+                cargarArchivos();
+            } catch(err) {
+                alert("Error al subir archivo: " + err.message);
+            }
+        }
+
+        async function cargarArchivos() {
+            const dni = document.getElementById("dniArchivo").value;
+            const div = document.getElementById("listaArchivos");
+
+            if (!dni) { alert("Ingrese el DNI del alumno"); return; }
+
+            div.innerHTML = "<p style='color: var(--text-muted);'>Cargando legajo...</p>";
+
+            try {
+                const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+                    headers: getAuthHeaders()
+                });
+
+                if (!res.ok) {
+                    div.innerHTML = "<p style='color: var(--text-muted);'>No hay archivos subidos para este alumno.</p>";
+                    return;
+                }
+
+                const archivos = await res.json();
+
+                if (!archivos || !archivos.length) {
+                    div.innerHTML = "<p style='color: var(--text-muted);'>No hay archivos cargados en el legajo de este alumno.</p>";
+                    return;
+                }
+
+                div.innerHTML = "";
+                archivos.forEach(a => {
+                    const card = document.createElement("div");
+                    card.className = "user-card";
+                    card.innerHTML = `
+                        <h4 style="color:#fff;">📄 ${a.nombre_archivo}</h4>
+                        <p style="margin-bottom: 12px;">Tipo: ${a.tipo || 'Documento'}</p>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-secondary" onclick="verArchivo(${a.id}, '${a.tipo}')" style="padding: 6px 12px; font-size: 0.85rem;">👁 Ver</button>
+                            <button class="btn btn-primary" onclick="window.open('${API_URL}/archivos/ver/${a.id}', '_blank')" style="padding: 6px 12px; font-size: 0.85rem;">⬇ Descargar</button>
+                        </div>
+                    `;
+                    div.appendChild(card);
+                });
+            } catch(err) {
+                div.innerHTML = "<p style='color: var(--text-muted);'>No se pudieron recuperar los archivos del legajo.</p>";
+            }
+        }
+
+        function verArchivo(id, tipo) {
+            const url = `${API_URL}/archivos/ver/${id}`;
+            window.open(url, "_blank");
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const hamburgerBtn = document.getElementById("hamburgerBtn");
+            const sidebarDrawer = document.getElementById("sidebarDrawer");
+            const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+            const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+            if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+                hamburgerBtn.addEventListener("click", () => {
+                    sidebarDrawer.classList.add("open");
+                    sidebarBackdrop.classList.add("open");
+                });
+                const closeSidebar = () => {
+                    sidebarDrawer.classList.remove("open");
+                    sidebarBackdrop.classList.remove("open");
+                };
+                if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+                sidebarBackdrop.addEventListener("click", closeSidebar);
+            }
+        });
+    </script>
+</body>
+</html>

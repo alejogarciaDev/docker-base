@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Campus Virtual - Alumno</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('alumno');
+    }
+</script>
+</head>
+<body>
+
+<!-- MENÚ LATERAL DRAWER -->
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+<header class="main-header">
+    <div class="header-left-group">
+        <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+    </div>
+    <div class="title-header" id="school-name">Campus Virtual - Alumno</div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="dash-switcher">
+            <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                🎛️ Cambiar Panel ▼
+            </button>
+            <div id="dashDropdown" class="dash-dropdown"></div>
+        </div>
+        <button onclick="cerrarSesion()" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+    </div>
+</header>
+
+<main>
+    <!-- Info del Alumno -->
+    <div class="info-card" id="student-info-card">
+        <h2>Cargando perfil...</h2>
+        <p>Por favor espere.</p>
+    </div>
+
+    <div class="campus-tabs">
+        <button class="active" onclick="activarTab('tareas-pendientes', this)">Tareas Pendientes</button>
+        <button onclick="activarTab('mis-entregas', this)">Mis Entregas</button>
+        <button onclick="activarTab('materiales', this)">Material de Estudio</button>
+        <button onclick="activarTab('novedades', this)">Novedades</button>
+        <button onclick="activarTab('documentos', this)">Mis Documentos</button>
+        <button onclick="activarTab('compartidos', this)">Documentos Compartidos</button>
+        <button onclick="activarTab('tramites', this)">Trámites y Certificados</button>
+    </div>
+
+    <!-- Tareas Pendientes -->
+    <div id="tab-tareas-pendientes" class="tab-content active" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Tareas Pendientes</h3>
+            <div class="form-inline" style="margin-bottom:15px;">
+                <select id="filtro-materia-tareas" onchange="cargarTareasPendientes()">
+                    <option value="">Todas las materias</option>
+                </select>
+            </div>
+            <div id="lista-tareas-pendientes">
+                <p style="text-align:center;color:#555;">Cargando tareas...</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- Mis Entregas -->
+    <div id="tab-mis-entregas" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Mis Entregas</h3>
+            <table>
+                <thead>
+                    <tr><th>Materia</th><th>Tarea</th><th>Fecha de Entrega</th><th>Estado</th><th>Nota</th><th>Feedback / Comentarios</th></tr>
+                </thead>
+                <tbody id="tabla-entregas">
+                    <tr><td colspan="6" style="text-align:center;color:#555;">Cargando entregas...</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <!-- Novedades -->
+    <div id="tab-novedades" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Novedades y Anuncios Escolares</h3>
+            <div id="lista-novedades-alumno" style="display:flex; flex-direction:column; gap:15px; margin-top:15px;">
+                <p style="text-align:center;color:#aaa;">Cargando novedades...</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- Material de Estudio -->
+    <div id="tab-materiales" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Material de Estudio</h3>
+            <div class="form-inline" style="margin-bottom:15px;">
+                <select id="filtro-materia-materiales" onchange="cargarMateriales()">
+                    <option value="">Todas las materias</option>
+                </select>
+            </div>
+            <div id="lista-materiales">
+                <p style="text-align:center;color:#555;">Cargando materiales...</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- Mis Documentos -->
+    <div id="tab-documentos" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Mis Documentos</h3>
+            <p style="text-align:center;color:#888;margin-bottom: 15px;">Organizá tus archivos y proyectos personales del colegio.</p>
+
+            <div class="form-inline" style="margin-bottom:15px;">
+                <div id="breadcrumb" style="flex:1;font-size:0.95rem;color:#fff;">
+                    <a href="#" onclick="irACarpeta(null);return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">Raíz</a>
+                </div>
+                <button onclick="mostrarCrearCarpeta()" style="background:#27ae60;">+ Carpeta</button>
+                <label for="file-documento" style="background: var(--primary-color);color:white;padding:8px 16px;border-radius:5px;cursor:pointer;font-weight:bold;">Subir Archivo</label>
+                <input type="file" id="file-documento" style="display:none;" onchange="subirDocumento()">
+            </div>
+
+            <div id="crear-carpeta-form" style="display:none;margin-bottom:15px;" class="form-inline">
+                <input type="text" id="nombre-carpeta" placeholder="Nombre de la carpeta" style="flex:1;">
+                <button onclick="crearCarpeta()" style="background:#27ae60;">Crear</button>
+                <button onclick="document.getElementById('crear-carpeta-form').style.display='none'" style="background:#888;">Cancelar</button>
+            </div>
+
+            <div id="lista-documentos">
+                <p style="text-align:center;color:#555;">Cargando documentos...</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- Documentos Compartidos -->
+    <div id="tab-compartidos" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Documentos Compartidos</h3>
+            <p style="text-align:center;color:#888;margin-bottom: 15px;">Archivos compartidos por profesores y directivos.</p>
+
+            <div id="breadcrumb-compartidos-alumno" style="font-size:0.95rem;color:#fff;margin-bottom:12px;">
+                <a href="#" onclick="irACarpetaCompartidaAlumno(null);return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">Raíz</a>
+            </div>
+            <div id="lista-compartidos-alumno">
+                <p style="text-align:center;color:#555;">Cargando documentos compartidos...</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- Trámites -->
+    <div id="tab-tramites" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Trámites y Certificados</h3>
+            <div style="display:flex; gap:20px; flex-wrap:wrap; margin-top: 20px;">
+                <!-- Solicitar Trámite -->
+                <div class="form-card">
+                    <h3>Solicitar Certificado</h3>
+                    <p style="color: #aaa; margin-bottom: 15px; font-size: 0.9rem;">Presentar constancia u otro trámite ante la oficina de alumnos</p>
+                    <form id="tramite-form">
+                        <div class="form-group">
+                            <label for="tramite-type">Tipo de Trámite</label>
+                            <select id="tramite-type" required>
+                                <option value="">Seleccione tipo...</option>
+                                <option value="Constancia de Alumno Regular">Constancia de Alumno Regular</option>
+                                <option value="Certificado Analítico en Trámite">Certificado Analítico en Trámite</option>
+                                <option value="Constancia de Examen">Constancia de Examen</option>
+                                <option value="Duplicado de Legajo">Duplicado de Legajo</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="tramite-obs">Observaciones / Destinatario</label>
+                            <textarea id="tramite-obs" rows="3" placeholder="Ej: Presentar ante Anses o la obra social..." required style="background:#333;color:#fff;border:1px solid #555;padding:8px;border-radius:6px;width:100%;"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%;background: var(--primary-color);color:#fff;padding:10px;border:none;border-radius:6px;cursor:pointer;">Solicitar Trámite</button>
+                    </form>
+                </div>
+
+                <!-- Mis Trámites en Curso -->
+                <div class="form-card" style="flex: 1.5;">
+                    <h3>Mis Trámites Solicitados</h3>
+                    <p style="color: #aaa; margin-bottom: 15px; font-size: 0.9rem;">Estado actual de sus solicitudes</p>
+                    <div style="overflow-y: auto; max-height: 300px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Trámite</th>
+                                    <th>Observación</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="my-tramites-list">
+                                <tr><td colspan="4" class="text-center">Cargando trámites...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>🏫 E.E.S.T. N°1 Muñiz</h4>
+                <p>Escuela de Educación Secundaria Técnica N°1 "Nuestra Señora del Valle".<br>
+                Institución pública estatal con más de 75 años formando técnicos en el partido de San Miguel.</p>
+            </div>
+            <div class="footer-section">
+                <h4>🔗 Navegación</h4>
+                <ul>
+                    <li><a href="index.html">🏠 Inicio</a></li>
+                    <li><a href="#" onclick="logout()">🚪 Cerrar Sesión</a></li>
+                </ul>
+            </div>
+            <div class="footer-section">
+                <h4>📞 Contacto y Soporte</h4>
+                <ul>
+                    <li>📍 Farías 480, Muñiz (San Miguel)</li>
+                    <li>📞 (011) 4664-0516</li>
+                    <li>✉️ soporte.sigen@gmail.com (Soporte Técnico)</li>
+                    <li>📅 Fundada en 1949</li>
+                </ul>
+                <div class="footer-social" style="margin-top: 10px;">
+                    <a href="https://www.instagram.com/alejogarcia.dev?igsh=bzl0ZGlhd2E3MXJl" target="_blank" class="social-btn instagram" style="color: var(--primary-color); text-decoration: none; font-weight: bold;">
+                        <span>📸</span> Instagram del dev
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 E.E.S.T. N°1 Muñiz — Portal Institucional |
+            Desarrollado por
+            <a href="https://github.com/alejogarciaDev" target="_blank" class="dev-name" style="color: var(--primary-color); text-decoration: none; font-weight: bold;">Alejo García</a>
+            <a href="https://www.instagram.com/alejogarcia.dev?igsh=bzl0ZGlhd2E3MXJl" target="_blank" class="dev-ig" title="Instagram" style="color: inherit; margin-left: 6px; vertical-align: middle;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:middle; display: inline-block;">
+                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+              </svg>
+            </a>
+            </p>
+        </div>
+    </footer>
+
+<script>
+    if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('alumno'); } else { window.location.replace('index.html'); }
+    let currentStudent = null;
+
+    function cerrarSesion() {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        sessionStorage.clear();
+        window.location.href = "login.html";
+    }
+
+    function activarTab(tabId, btn) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.campus-tabs button').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + tabId).classList.add('active');
+        btn.classList.add('active');
+        if (tabId === 'documentos') cargarDocumentos();
+        if (tabId === 'compartidos') cargarDocumentosCompartidosAlumno();
+        if (tabId === 'novedades') cargarNovedadesAlumno();
+    }
+
+    async function loadStudentData() {
+        try {
+            const user = JSON.parse(localStorage.getItem("user") || "{}");
+            const alumnos = await apiFetch("/alumnos");
+            
+            currentStudent = alumnos.find(a => a.user_id === user.id);
+            const infoCard = document.getElementById("student-info-card");
+
+            if (currentStudent) {
+                infoCard.innerHTML = `
+                    <h2>Bienvenido/a, ${currentStudent.nombre} ${currentStudent.apellido}</h2>
+                    <p><strong>Legajo:</strong> ${currentStudent.legajo || 'Sin asignar'}</p>
+                    <p><strong>Folio:</strong> ${currentStudent.folio || 'Sin asignar'}</p>
+                    <p><strong>DNI:</strong> ${currentStudent.dni}</p>
+                `;
+                loadTramites(currentStudent.id);
+            } else {
+                infoCard.innerHTML = `
+                    <h2>Bienvenido/a, ${user.name}</h2>
+                    <p style="color:#e67e22;font-weight:bold;">Aún no se ha vinculado un legajo de alumno detallado para su usuario en esta escuela.</p>
+                `;
+                document.getElementById("tramite-form").style.display = "none";
+                document.getElementById("my-tramites-list").innerHTML = '<tr><td colspan="4" class="text-center">Vincule su legajo primero.</td></tr>';
+            }
+        } catch(e) {
+            console.error("Error cargando perfil del alumno:", e);
+        }
+    }
+
+    async function cargarMaterias(selectId) {
+        try {
+            const data = await apiFetch("/materias/");
+            const select = document.getElementById(selectId);
+            select.innerHTML = '<option value="">Todas las materias</option>';
+            data.forEach(m => { select.innerHTML += '<option value="' + m.id + '">' + m.nombre + '</option>'; });
+        } catch (err) { console.error(err); }
+    }
+
+    async function cargarTareasPendientes() {
+        const materiaId = document.getElementById('filtro-materia-tareas').value;
+        let path = "/campus/tareas";
+        if (materiaId) path += "?materia_id=" + materiaId;
+        const contenedor = document.getElementById('lista-tareas-pendientes');
+
+        try {
+            const tareas = await apiFetch(path);
+            if (tareas.length === 0) {
+                contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">No hay tareas disponibles.</p>';
+                return;
+            }
+            let html = '';
+            for (const t of tareas) {
+                const limite = t.fecha_limite ? new Date(t.fecha_limite).toLocaleDateString() : 'Sin fecha';
+                const vencida = t.fecha_limite && new Date(t.fecha_limite) < new Date();
+                
+                // Task description & attachment
+                let fileHTML = '';
+                if (t.archivo_id) {
+                    fileHTML = `<a href="${API_BASE}/archivos/descargar/${t.archivo_id}" target="_blank" style="display:inline-block; margin-bottom:10px; color:#27ae60; font-weight:bold; text-decoration:none;">📥 Descargar consigna (archivo adjunto)</a>`;
+                }
+
+                html += '<div class="tarea-card">';
+                html += '<h4>' + t.titulo + '</h4>';
+                html += '<div class="meta"><span>📚 ' + (t.materia_nombre || 'Sin materia') + '</span><span>📅 Límite: ' + limite + '</span>';
+                if (vencida) html += '<span class="badge badge-vencida">Vencida</span>';
+                html += '</div>';
+                if (t.descripcion) html += '<p>' + t.descripcion + '</p>';
+                html += fileHTML;
+                html += '<div class="form-inline" style="margin-top:10px;">';
+                html += '<input type="file" id="file-tarea-' + t.id + '" style="flex:1;padding:6px;background:#333;color:#fff;border:1px solid #555;">';
+                html += '<button onclick="entregarTarea(' + t.id + ')">Entregar</button>';
+                html += '<span id="msg-tarea-' + t.id + '" style="font-size:0.85rem;margin-left:10px;"></span>';
+                html += '</div></div>';
+            }
+            contenedor.innerHTML = html;
+        } catch (err) { contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">Error al cargar tareas.</p>'; }
+    }
+
+    async function entregarTarea(tareaId) {
+        const fileInput = document.getElementById('file-tarea-' + tareaId);
+        const msg = document.getElementById('msg-tarea-' + tareaId);
+        if (!fileInput.files.length) { msg.textContent = 'Selecciona un archivo'; msg.style.color = 'red'; return; }
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('comentario', '');
+        msg.textContent = 'Subiendo...'; msg.style.color = '#eee';
+
+        try {
+            const token = localStorage.getItem("token");
+            const res = await fetch(API_BASE + '/campus/tareas/' + tareaId + '/entregar', {
+                method: 'POST', 
+                headers: { 'Authorization': 'Bearer ' + token }, 
+                body: formData
+            });
+            if (res.ok) {
+                msg.textContent = '¡Entregado con éxito!'; msg.style.color = '#27ae60';
+                fileInput.value = '';
+                cargarTareasPendientes();
+                cargarMisEntregas();
+            } else {
+                const err = await res.json();
+                msg.textContent = err.detail || 'Error al entregar'; msg.style.color = 'red';
+            }
+        } catch (err) { msg.textContent = 'Error de conexión'; msg.style.color = 'red'; }
+    }
+
+    async function cargarMisEntregas() {
+        const tabla = document.getElementById('tabla-entregas');
+        try {
+            const entregas = await apiFetch('/campus/mis-entregas');
+            if (entregas.length === 0) {
+                tabla.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#aaa;">Aún no has entregado ningún trabajo.</td></tr>';
+                return;
+            }
+            tabla.innerHTML = '';
+            entregas.forEach(e => {
+                const estado = e.calificado
+                    ? '<span class="badge badge-calificado">Calificado</span>'
+                    : '<span class="badge badge-entregado">Entregado</span>';
+                const nota = e.nota !== null && e.nota !== undefined ? e.nota : '-';
+                const feedback = e.feedback || '-';
+                const downloadLink = e.archivo_id ? `<a href="${API_BASE}/archivos/descargar/${e.archivo_id}" target="_blank" style="color:#27ae60;font-weight:bold;">Descargar entrega</a>` : 'Sin archivo';
+                
+                tabla.innerHTML += `
+                    <tr>
+                        <td>${e.materia_nombre || 'Sin materia'}</td>
+                        <td>${e.tarea_title || 'Sin título'}</td>
+                        <td>${new Date(e.fecha_entrega).toLocaleString()}</td>
+                        <td>${estado}</td>
+                        <td><strong>${nota}</strong></td>
+                        <td>
+                            <div><strong>Feedback:</strong> ${feedback}</div>
+                            <div style="font-size:0.8rem; margin-top:5px;">Archivo: ${downloadLink}</div>
+                            <div style="margin-top:10px; border-top:1px solid #555; padding-top:8px;">
+                                <strong style="color:var(--secondary-color); font-size:0.8rem;">💬 Chat con el Profesor:</strong>
+                                <div id="comentarios-entrega-alumno-${e.id}" style="background:#222; padding:6px; border-radius:4px; max-height:100px; overflow-y:auto; margin:5px 0; font-size:0.8rem; display:flex; flex-direction:column; gap:4px;">
+                                    Cargando comentarios...
+                                </div>
+                                <div style="display:flex; gap:4px;">
+                                    <input type="text" id="comentario-nuevo-alumno-${e.id}" placeholder="Escribir al profesor..." style="flex:1; padding:4px; font-size:0.8rem; background:#333; color:#fff; border:1px solid #555; border-radius:4px;">
+                                    <button onclick="enviarComentarioEntregaAlumno(${e.id})" style="background:var(--primary-color); font-size:0.8rem; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer;">Enviar</button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                setTimeout(() => { cargarComentariosEntregaAlumno(e.id); }, 20);
+            });
+        } catch (err) { tabla.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#aaa;">Error al cargar entregas.</td></tr>'; }
+    }
+
+    async function cargarComentariosEntregaAlumno(entregaId) {
+        const div = document.getElementById(`comentarios-entrega-alumno-${entregaId}`);
+        if (!div) return;
+        try {
+            const comentarios = await apiFetch(`/campus/entregas/${entregaId}/comentarios`);
+            if (comentarios.length === 0) {
+                div.innerHTML = '<span style="color:#666;">No hay comentarios en esta entrega.</span>';
+                return;
+            }
+            div.innerHTML = comentarios.map(c => `
+                <div>
+                    <strong style="color:var(--secondary-color);">${c.autor_nombre}:</strong>
+                    <span>${c.mensaje}</span>
+                </div>
+            `).join('');
+            div.scrollTop = div.scrollHeight;
+        } catch(e) {
+            div.innerHTML = '<span style="color:red;">Error al cargar comentarios.</span>';
+        }
+    }
+
+    async function enviarComentarioEntregaAlumno(entregaId) {
+        const input = document.getElementById(`comentario-nuevo-alumno-${entregaId}`);
+        const mensaje = input.value.trim();
+        if (!mensaje) return;
+        try {
+            await apiFetch(`/campus/entregas/${entregaId}/comentarios`, {
+                method: 'POST',
+                body: JSON.stringify({ mensaje })
+            });
+            input.value = '';
+            cargarComentariosEntregaAlumno(entregaId);
+        } catch(e) {
+            alert('Error al enviar comentario: ' + e.message);
+        }
+    }
+
+    // ================= NOVEDADES (ALUMNO) =================
+    async function cargarNovedadesAlumno() {
+        const cont = document.getElementById('lista-novedades-alumno');
+        if (!cont) return;
+        try {
+            const novedades = await apiFetch('/campus/comunicados');
+            if (novedades.length === 0) {
+                cont.innerHTML = '<p style="text-align:center;color:#aaa;">No hay novedades publicadas.</p>';
+                return;
+            }
+            let html = '';
+            novedades.forEach(n => {
+                const fecha = new Date(n.created_at).toLocaleString();
+                html += `
+                    <div style="background:rgba(255,255,255,0.03); border:1px solid #444; border-radius:8px; padding:15px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                            <strong style="color:var(--primary-color);">📢 ${n.autor_nombre}</strong>
+                            <span style="font-size:0.85rem; color:#888;">${fecha}</span>
+                        </div>
+                        <p style="white-space:pre-wrap; margin-bottom:12px; color:#eee;">${n.mensaje}</p>
+                        
+                        <!-- Comentarios -->
+                        <div style="border-top:1px solid #333; padding-top:10px;">
+                            <strong style="font-size:0.85rem; color:#aaa;">Respuestas / Comentarios:</strong>
+                            <div id="comentarios-novedad-alumno-${n.id}" style="display:flex; flex-direction:column; gap:6px; margin:8px 0; background:#222; padding:8px; border-radius:4px; max-height:150px; overflow-y:auto; font-size:0.85rem;">
+                                Cargando comentarios...
+                            </div>
+                            <div style="display:flex; gap:6px;">
+                                <input type="text" id="comentario-nuevo-alumno-nov-${n.id}" placeholder="Agregar un comentario..." style="flex:1; padding:6px; background:#333; color:#fff; border:1px solid #555; border-radius:4px;">
+                                <button onclick="agregarComentarioNovedadAlumno(${n.id})" style="background:var(--primary-color); color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Comentar</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                setTimeout(() => { cargarComentariosNovedadAlumno(n.id); }, 20);
+            });
+            cont.innerHTML = html;
+        } catch(e) {
+            cont.innerHTML = '<p style="text-align:center;color:red;">Error al cargar novedades.</p>';
+        }
+    }
+
+    async function cargarComentariosNovedadAlumno(comunicadoId) {
+        const div = document.getElementById(`comentarios-novedad-alumno-${comunicadoId}`);
+        if (!div) return;
+        try {
+            const comentarios = await apiFetch(`/campus/comunicados/${comunicadoId}/comentarios`);
+            if (comentarios.length === 0) {
+                div.innerHTML = '<span style="color:#666;">Sin comentarios aún.</span>';
+                return;
+            }
+            div.innerHTML = comentarios.map(c => `
+                <div>
+                    <strong style="color:var(--secondary-color);">${c.autor_nombre}:</strong>
+                    <span>${c.mensaje}</span>
+                </div>
+            `).join('');
+            div.scrollTop = div.scrollHeight;
+        } catch(e) {
+            div.innerHTML = '<span style="color:red;">Error.</span>';
+        }
+    }
+
+    async function agregarComentarioNovedadAlumno(comunicadoId) {
+        const input = document.getElementById(`comentario-nuevo-alumno-nov-${comunicadoId}`);
+        const mensaje = input.value.trim();
+        if (!mensaje) return;
+        try {
+            await apiFetch(`/campus/comunicados/${comunicadoId}/comentarios`, {
+                method: 'POST',
+                body: JSON.stringify({ mensaje })
+            });
+            input.value = '';
+            cargarComentariosNovedadAlumno(comunicadoId);
+        } catch(e) {
+            alert('Error al comentar: ' + e.message);
+        }
+    }
+
+
+    async function cargarMateriales() {
+        const materiaId = document.getElementById('filtro-materia-materiales').value;
+        let path = '/campus/materiales/';
+        if (materiaId) path += '?materia_id=' + materiaId;
+        const contenedor = document.getElementById('lista-materiales');
+
+        try {
+            const materiales = await apiFetch(path);
+            if (materiales.length === 0) {
+                contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">No hay materiales de estudio disponibles.</p>';
+                return;
+            }
+            let html = '';
+            materiales.forEach(m => {
+                const fecha = new Date(m.created_at).toLocaleDateString();
+                html += '<div class="material-card">';
+                html += '<h4>' + m.titulo + '</h4>';
+                html += '<div style="font-size:0.85rem;color:#888;margin-bottom:5px;">📚 ' + (m.materia_nombre || '') + ' | 📅 ' + fecha + '</div>';
+                if (m.descripcion) html += '<p>' + m.descripcion + '</p>';
+                if (m.archivo_id) html += '<a href="' + API_BASE + '/archivos/descargar/' + m.archivo_id + '" target="_blank" class="btn-download">Descargar</a>';
+                html += '</div>';
+            });
+            contenedor.innerHTML = html;
+        } catch (err) { contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">Error al cargar materiales.</p>'; }
+    }
+
+    let carpetaActual = null;
+
+    function mostrarCrearCarpeta() {
+        document.getElementById('crear-carpeta-form').style.display = 'flex';
+    }
+
+    async function crearCarpeta() {
+        const nombre = document.getElementById('nombre-carpeta').value;
+        if (!nombre) { alert('Ingresa un nombre'); return; }
+        let path = '/campus/misdocumentos/carpeta?nombre=' + encodeURIComponent(nombre);
+        if (carpetaActual) path += '&carpeta_padre_id=' + carpetaActual;
+        try {
+            await apiFetch(path, { method: 'POST' });
+            document.getElementById('nombre-carpeta').value = '';
+            document.getElementById('crear-carpeta-form').style.display = 'none';
+            cargarDocumentos();
+        } catch (err) { alert(err.message); }
+    }
+
+    async function subirDocumento() {
+        const fileInput = document.getElementById('file-documento');
+        if (!fileInput.files.length) return;
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        if (carpetaActual) formData.append('carpeta_padre_id', carpetaActual);
+        try {
+            const token = localStorage.getItem("token");
+            const res = await fetch(API_BASE + '/campus/misdocumentos/subir', {
+                method: 'POST', 
+                headers: { 'Authorization': 'Bearer ' + token }, 
+                body: formData
+            });
+            if (res.ok) {
+                fileInput.value = '';
+                cargarDocumentos();
+            } else {
+                const err = await res.json();
+                alert(err.detail || 'Error al subir archivo');
+            }
+        } catch (err) { alert('Error de conexión'); }
+    }
+
+    async function cargarDocumentos() {
+        const contenedor = document.getElementById('lista-documentos');
+        let path = '/campus/misdocumentos/';
+        if (carpetaActual) path += '?carpeta_id=' + carpetaActual;
+        try {
+            const data = await apiFetch(path);
+            renderizarRuta(data.ruta);
+            if (data.contenido.length === 0) {
+                contenedor.innerHTML = '<p class="empty-folder">Esta carpeta está vacía.</p>';
+                return;
+            }
+            let html = '<div class="doc-grid">';
+            data.contenido.forEach(doc => {
+                if (doc.es_carpeta) {
+                    html += '<div class="doc-item folder" onclick="irACarpeta(' + doc.id + ')">';
+                    html += '<div class="doc-icon">📁</div>';
+                    html += '<span class="doc-name">' + doc.nombre + '</span>';
+                    html += '<div class="doc-actions">';
+                    html += '<button class="btn-delete" onclick="event.stopPropagation();eliminarDocumento(' + doc.id + ')">Eliminar</button>';
+                    html += '</div></div>';
+                } else {
+                    html += '<div class="doc-item">';
+                    html += '<div class="doc-icon">📄</div>';
+                    html += '<span class="doc-name">' + doc.nombre + '</span>';
+                    html += '<div class="doc-actions">';
+                    html += '<a href="' + API_BASE + '/archivos/descargar/' + doc.archivo_id + '" target="_blank" class="btn-download">Descargar</a>';
+                    html += '<button class="btn-delete" onclick="eliminarDocumento(' + doc.id + ')">Eliminar</button>';
+                    html += '</div></div>';
+                }
+            });
+            html += '</div>';
+            contenedor.innerHTML = html;
+        } catch (err) { contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">Error al cargar.</p>'; }
+    }
+
+    function renderizarRuta(ruta) {
+        const el = document.getElementById('breadcrumb');
+        let html = '<a href="#" onclick="irACarpeta(null);return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">Raíz</a>';
+        ruta.forEach(p => {
+            html += ' / <a href="#" onclick="irACarpeta(' + p.id + ');return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">' + p.nombre + '</a>';
+        });
+        el.innerHTML = html;
+    }
+
+    function irACarpeta(id) {
+        carpetaActual = id;
+        cargarDocumentos();
+    }
+
+    async function eliminarDocumento(docId) {
+        if (!confirm('¿Eliminar este elemento?')) return;
+        try {
+            await apiFetch('/campus/misdocumentos/' + docId, { method: 'DELETE' });
+            cargarDocumentos();
+        } catch (err) { alert(err.message); }
+    }
+
+    // ================= DOCUMENTOS COMPARTIDOS (ALUMNO) =================
+    let carpetaCompartidaAlumno = null;
+
+    async function cargarDocumentosCompartidosAlumno() {
+        const contenedor = document.getElementById('lista-compartidos-alumno');
+        let path = '/campus/compartidos/';
+        if (carpetaCompartidaAlumno) path += '?carpeta_id=' + carpetaCompartidaAlumno;
+        try {
+            const data = await apiFetch(path);
+            renderizarRutaCompartidaAlumno(data.ruta);
+            if (data.contenido.length === 0) {
+                contenedor.innerHTML = '<p class="empty-folder">Esta carpeta está vacía.</p>';
+                return;
+            }
+            let html = '<div class="doc-grid">';
+            data.contenido.forEach(doc => {
+                if (doc.es_carpeta) {
+                    html += '<div class="doc-item folder" onclick="irACarpetaCompartidaAlumno(' + doc.id + ')">';
+                    html += '<div class="doc-icon">📁</div>';
+                    html += '<span class="doc-name">' + doc.nombre + '</span>';
+                    html += '</div>';
+                } else {
+                    html += '<div class="doc-item">';
+                    html += '<div class="doc-icon">📄</div>';
+                    html += '<span class="doc-name">' + doc.nombre + '</span>';
+                    html += '<div class="doc-actions">';
+                    html += '<a href="' + API_BASE + '/archivos/descargar/' + doc.archivo_id + '" target="_blank" class="btn-download">Descargar</a>';
+                    html += '</div></div>';
+                }
+            });
+            html += '</div>';
+            contenedor.innerHTML = html;
+        } catch (err) { contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">Error al cargar.</p>'; }
+    }
+
+    function renderizarRutaCompartidaAlumno(ruta) {
+        const el = document.getElementById('breadcrumb-compartidos-alumno');
+        let html = '<a href="#" onclick="irACarpetaCompartidaAlumno(null);return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">Raíz</a>';
+        ruta.forEach(p => {
+            html += ' / <a href="#" onclick="irACarpetaCompartidaAlumno(' + p.id + ');return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">' + p.nombre + '</a>';
+        });
+        el.innerHTML = html;
+    }
+
+    function irACarpetaCompartidaAlumno(id) {
+        carpetaCompartidaAlumno = id;
+        cargarDocumentosCompartidosAlumno();
+    }
+
+    async function loadTramites(alumnoId) {
+        try {
+            const allTramites = await apiFetch("/oficina/tramites");
+            const myTramites = allTramites.filter(t => t.alumno_id === alumnoId);
+            const listEl = document.getElementById("my-tramites-list");
+            
+            if (myTramites.length === 0) {
+                listEl.innerHTML = '<tr><td colspan="4" class="text-center">No ha solicitado ningún trámite aún.</td></tr>';
+            } else {
+                listEl.innerHTML = myTramites.map(t => `
+                    <tr>
+                        <td>${t.fecha_solicitud}</td>
+                        <td><strong>${t.tipo_tramite}</strong></td>
+                        <td>${t.observaciones || '-'}</td>
+                        <td>
+                            <span class="badge ${
+                                t.estado === 'Listo' ? 'badge-entregado' :
+                                t.estado === 'En Proceso' ? 'badge-calificado' : 'badge-pendiente'
+                            }">${t.estado}</span>
+                        </td>
+                    </tr>
+                `).join("");
+            }
+        } catch(e) {
+            console.error("Error al cargar trámites:", e);
+        }
+    }
+
+    document.getElementById("tramite-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!currentStudent) return;
+        const tipo_tramite = document.getElementById("tramite-type").value;
+        const observaciones = document.getElementById("tramite-obs").value;
+
+        try {
+            await apiFetch("/oficina/tramites", {
+                method: "POST",
+                body: JSON.stringify({ alumno_id: currentStudent.id, tipo_tramite, observaciones })
+            });
+            alert("Trámite solicitado exitosamente");
+            document.getElementById("tramite-form").reset();
+            loadTramites(currentStudent.id);
+        } catch(err) {
+            alert("Error al solicitar trámite: " + err.message);
+        }
+    });
+
+    // ================= SELECTOR DE DASHBOARDS =================
+    const CURRENT_DASHBOARD = "alumno";
+
+    function toggleDashDropdown() {
+        document.getElementById('dashDropdown').classList.toggle('show');
+    }
+
+    document.addEventListener('click', function(e) {
+        const sw = document.querySelector('.dash-switcher');
+        if (sw && !sw.contains(e.target)) {
+            document.getElementById('dashDropdown').classList.remove('show');
+        }
+    });
+
+    async function cargarSelectorDashboards() {
+        try {
+            const dashboards = await apiFetch('/auth/mis-dashboards');
+            const dd = document.getElementById('dashDropdown');
+            dd.innerHTML = '';
+            dashboards.forEach(d => {
+                if (d.id === CURRENT_DASHBOARD) {
+                    dd.innerHTML += '<a href="#" class="current">✅ ' + d.label + '</a>';
+                } else {
+                    dd.innerHTML += '<a href="' + d.url + '">➡ ' + d.label + '</a>';
+                }
+            });
+        } catch (e) {}
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const hamburgerBtn = document.getElementById("hamburgerBtn");
+        const sidebarDrawer = document.getElementById("sidebarDrawer");
+        const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+        const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+        if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+            hamburgerBtn.addEventListener("click", () => {
+                sidebarDrawer.classList.add("open");
+                sidebarBackdrop.classList.add("open");
+            });
+            const closeSidebar = () => {
+                sidebarDrawer.classList.remove("open");
+                sidebarBackdrop.classList.remove("open");
+            };
+            if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+            sidebarBackdrop.addEventListener("click", closeSidebar);
+        }
+
+        const token = localStorage.getItem("token");
+        if (!token) { window.location.href = "login.html"; return; }
+        
+        loadStudentData();
+        cargarMaterias('filtro-materia-tareas');
+        cargarMaterias('filtro-materia-materiales');
+        cargarTareasPendientes();
+        cargarMisEntregas();
+        cargarMateriales();
+        cargarSelectorDashboards();
+    });
+</script>
+</body>
+</html>

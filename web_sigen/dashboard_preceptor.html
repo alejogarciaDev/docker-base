@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Preceptoría - Mi Técnica</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('preceptor');
+    }
+</script>
+    <style>
+        .calendar-day-cell {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            padding: 10px;
+            min-height: 70px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .calendar-day-cell:hover {
+            border-color: var(--accent-gold);
+            transform: translateY(-2px);
+            background: rgba(243, 156, 18, 0.08);
+        }
+        .calendar-day-header {
+            font-weight: 700;
+            color: var(--text-muted);
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: var(--radius-sm);
+        }
+        .calendar-day-cell.status-Presente { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.5); }
+        .calendar-day-cell.status-Ausente { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); }
+        .calendar-day-cell.status-Tarde { background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.5); }
+        .calendar-day-cell.status-Justificado { background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.5); }
+    </style>
+</head>
+<body>
+
+    <!-- MENÚ LATERAL DRAWER -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+    <!-- HEADER -->
+    <header class="main-header">
+        <div class="header-left-group">
+            <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+        </div>
+        <div class="title-header">Módulo de Preceptoría</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="dash-switcher">
+                <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                    🎛️ Cambiar Panel ▼
+                </button>
+                <div id="dashDropdown" class="dash-dropdown"></div>
+            </div>
+            <button onclick="localStorage.clear(); sessionStorage.clear(); window.location.href='index.html';" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="container">
+        <h2 class="section-title">Gestión Diaria de Asistencia, Calendario y Matriculación</h2>
+
+        <!-- TABS PRECEPTOR -->
+        <div class="campus-tabs">
+            <button class="tab-btn active" onclick="switchPreceptorTab('tab-asistencia', this)">📋 Toma de Asistencia</button>
+            <button class="tab-btn" onclick="switchPreceptorTab('tab-calendario', this)">📅 Calendario de Asistencia</button>
+            <button class="tab-btn" onclick="switchPreceptorTab('tab-resumen', this)">📊 Planilla Diaria</button>
+            <button class="tab-btn" onclick="switchPreceptorTab('tab-sanciones', this)">📝 Novedades y Justificativos</button>
+            <button class="tab-btn" onclick="switchPreceptorTab('tab-alumnos-cursos', this)">🎓 Matriculación / Alumnos por Curso</button>
+        </div>
+
+        <!-- TAB 1: TOMA DE ASISTENCIA -->
+        <section id="tab-asistencia" class="tab-content active">
+            <div class="admin-section">
+                <h3>Selección de Curso y Turno</h3>
+                <div class="form-inline">
+                    <div style="flex: 1; min-width: 200px;">
+                        <label style="display:block; margin-bottom: 6px; font-weight:600; color:var(--text-muted);">Curso / Año</label>
+                        <select id="selectCurso" onchange="cargarListaAlumnos()">
+                            <!-- Cargado dinámicamente -->
+                        </select>
+                    </div>
+                    <div style="flex: 1; min-width: 200px;">
+                        <label style="display:block; margin-bottom: 6px; font-weight:600; color:var(--text-muted);">Fecha</label>
+                        <input type="date" id="fechaAsistencia">
+                    </div>
+                    <div style="align-self: flex-end;">
+                        <button type="button" class="btn btn-primary" onclick="cargarListaAlumnos()">Cargar Alumnos</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABLA ASISTENCIA -->
+            <div class="admin-section">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3>Alumnos Registrados (<span id="countCurso">0</span>)</h3>
+                    <div style="display: flex; gap: 10px;">
+                        <button type="button" class="btn btn-secondary" onclick="marcarTodos('P')">Todos Presentes</button>
+                        <button type="button" class="btn btn-primary" onclick="guardarAsistencia()">💾 Guardar Asistencia</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Alumno</th>
+                                <th>DNI</th>
+                                <th>Estado de Asistencia</th>
+                                <th>Observaciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaAsistenciaBody">
+                            <!-- Inyectado por JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: CALENDARIO INTERACTIVO DE ASISTENCIA -->
+        <section id="tab-calendario" class="tab-content">
+            <div class="admin-section">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:20px;">
+                    <h3>📅 Calendario e Histórico de Asistencia</h3>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <input type="text" id="filterCalendarDni" placeholder="Filtrar por DNI Alumno..." style="padding:8px 14px; font-size:0.9rem; width:220px;" onkeyup="renderCalendario()">
+                        <button class="btn btn-secondary" onclick="limpiarFiltroDniCalendario()">Ver Todos los Alumnos</button>
+                        <button class="btn btn-primary" onclick="toggleExpandirCalendario()">↔ Expandir / Achicar</button>
+                    </div>
+                </div>
+
+                <div id="calendarWrapper" style="transition: all 0.3s ease;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:14px 20px; border-radius:var(--radius-md); border:1px solid var(--border-color); margin-bottom:16px;">
+                        <button class="btn btn-secondary" onclick="cambiarMesCalendario(-1)">◀ Mes Anterior</button>
+                        <h3 id="calendarMonthTitle" style="color:var(--accent-gold); margin:0;">Cargando mes...</h3>
+                        <button class="btn btn-secondary" onclick="cambiarMesCalendario(1)">Mes Siguiente ▶</button>
+                    </div>
+
+                    <!-- Leyenda de colores -->
+                    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:16px; font-size:0.85rem; background:rgba(0,0,0,0.2); padding:10px; border-radius:var(--radius-sm);">
+                        <span>🟢 Presente</span>
+                        <span>🔴 Ausente</span>
+                        <span>🟡 Llegada Tarde</span>
+                        <span>🔵 Justificado</span>
+                        <span style="color:var(--text-muted); margin-left:auto;">💡 Toque un día para ver o justificar asistencias.</span>
+                    </div>
+
+                    <!-- Rejilla del Calendario -->
+                    <div id="calendarGrid" style="display:grid; grid-template-columns: repeat(7, 1fr); gap:8px; text-align:center;">
+                        <!-- Generado por JS -->
+                    </div>
+                </div>
+
+                <!-- Estadísticas del Alumno Filtrado -->
+                <div id="studentStatsCard" class="user-card" style="display:none; margin-top:20px; border-left:4px solid var(--accent-gold);">
+                    <h4 id="studentStatsTitle" style="color:#fff; margin-bottom:8px;">Estadísticas del Alumno</h4>
+                    <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.95rem;">
+                        <span style="color:var(--success);">🟢 Presentes: <strong id="statAlumP">0</strong></span>
+                        <span style="color:var(--error);">🔴 Ausentes: <strong id="statAlumA">0</strong></span>
+                        <span style="color:var(--warning);">🟡 Tardanzas: <strong id="statAlumT">0</strong></span>
+                        <span style="color:var(--info);">🔵 Justificados: <strong id="statAlumJ">0</strong></span>
+                    </div>
+                </div>
+
+                <!-- Detalle del Día Seleccionado -->
+                <div id="calendarDayDetail" style="margin-top:24px; display:none;" class="form-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--border-color); padding-bottom:10px;">
+                        <h4 id="calendarDayDetailTitle" style="color:var(--accent-gold); margin:0;">Detalle del Día</h4>
+                        <button class="btn btn-secondary" onclick="cerrarDetalleDiaCalendario()">Cerrar Detalle</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Alumno</th>
+                                    <th>DNI</th>
+                                    <th>Curso</th>
+                                    <th>Estado</th>
+                                    <th>Observación / Motivo</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaCalendarDayBody">
+                                <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Sin datos para este día.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: RESUMEN Y PLANILLA DIARIA -->
+        <section id="tab-resumen" class="tab-content">
+            <div class="admin-section">
+                <h3>Resumen General de Presentismo</h3>
+                <div class="user-list" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+                    <div class="user-card" style="border-left: 4px solid var(--success);">
+                        <h4 style="color: var(--success); font-size: 1.5rem;" id="statPresentes">0</h4>
+                        <p>Alumnos Presentes</p>
+                    </div>
+                    <div class="user-card" style="border-left: 4px solid var(--error);">
+                        <h4 style="color: var(--error); font-size: 1.5rem;" id="statAusentes">0</h4>
+                        <p>Alumnos Ausentes</p>
+                    </div>
+                    <div class="user-card" style="border-left: 4px solid var(--warning);">
+                        <h4 style="color: var(--warning); font-size: 1.5rem;" id="statTardanzas">0</h4>
+                        <p>Llegadas Tarde</p>
+                    </div>
+                    <div class="user-card" style="border-left: 4px solid var(--info);">
+                        <h4 style="color: var(--info); font-size: 1.5rem;" id="statJustificados">0</h4>
+                        <p>Justificados</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-section">
+                <h3>Registros Guardados Hoy</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>Alumno</th>
+                                <th>Curso</th>
+                                <th>Estado</th>
+                                <th>Observación</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaRegistrosBody">
+                            <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Sin registros aún.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: NOVEDADES Y JUSTIFICATIVOS -->
+        <section id="tab-sanciones" class="tab-content">
+            <div class="flex-container">
+                <div class="form-card">
+                    <h3>Registrar Novedad o Justificativo</h3>
+                    <form id="formNovedad" onsubmit="registrarNovedad(event)">
+                        <div class="form-group">
+                            <label>Nombre o DNI del Alumno</label>
+                            <input type="text" id="novAlumno" placeholder="Ej: Gómez, Sofía o 47123456" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Tipo de Novedad</label>
+                            <select id="novTipo">
+                                <option value="Justificativo Médico">🏥 Justificativo Médico</option>
+                                <option value="Retiro Anticipado">🚗 Retiro Anticipado</option>
+                                <option value="Sanción / Amonestación">⚠️ Sanción / Amonestación</option>
+                                <option value="Autorización Especial">📝 Autorización Especial</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Detalle / Motivo</label>
+                            <textarea id="novDetalle" rows="3" placeholder="Describa el motivo..." required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Cargar Novedad</button>
+                    </form>
+                </div>
+
+                <div class="form-card">
+                    <h3>Historial de Novedades del Día</h3>
+                    <div id="listaNovedades">
+                        <p style="color: var(--text-muted);">No hay novedades registradas hoy.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: MATRICULACIÓN / ALUMNOS POR CURSO -->
+        <section id="tab-alumnos-cursos" class="tab-content">
+            <div class="flex-container">
+                <div class="form-card" style="flex:1;">
+                    <h3>➕ Asignar Alumno a Curso</h3>
+                    <p style="color:var(--text-muted); margin-bottom:16px;">Seleccione el curso e ingrese el DNI a matricular:</p>
+                    <form id="formAsignarAlumnoCurso" onsubmit="asignarAlumnoACurso(event)">
+                        <div class="form-group">
+                            <label>Curso Destino</label>
+                            <select id="selectCursoAsignar" required onchange="renderAlumnosDelCursoSeleccionado()">
+                                <!-- Carga dinámicamente -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Número de DNI del Alumno</label>
+                            <input type="text" id="inputDniAlumnoAsignar" placeholder="Ej: 47111222" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width:100%;">➕ Matricular Alumno</button>
+                    </form>
+                </div>
+
+                <div class="form-card" style="flex:2;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                        <h3>🎓 Alumnos Matriculados en <span id="tituloCursoMatriculado" style="color:var(--accent-gold);">el Curso</span></h3>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Alumno</th>
+                                    <th>DNI</th>
+                                    <th>Email</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaAlumnosMatriculadosBody">
+                                <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Seleccione un curso para ver inscriptos.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>Mi Técnica - Preceptoría</h4>
+                <p>Módulo de gestión de asistencia, control de presentismo y matriculación por curso.</p>
+            </div>
+            <div class="footer-section">
+                <h4>Acceso Rápido</h4>
+                <ul>
+                    <li><a href="index.html">Inicio</a></li>
+                    <li><a href="dashboard_ofalumnos.html">Oficina de Alumnos</a></li>
+                    <li><a href="dashboard_profesor.html">Panel Profesor</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 Mi Técnica | Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <!-- LÓGICA DEL PRECEPTOR -->
+    <script>
+        if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('preceptor'); } else { window.location.replace('index.html'); }
+        document.getElementById('fechaAsistencia').valueAsDate = new Date();
+
+        let cursosPreceptor = [];
+        let alumnosDisponibles = [];
+        let alumnosCursosMap = JSON.parse(localStorage.getItem("alumnos_cursos_db") || "{}");
+        let asistenciaHistorial = JSON.parse(localStorage.getItem("asistencia_historial_db") || "[]");
+
+        let calendarViewDate = new Date();
+        let calendarExpanded = false;
+        let diaSeleccionadoFecha = null;
+
+        let registrosHoy = [];
+        let novedadesHistorial = [];
+
+        function inicializarPreceptor() {
+            cursosPreceptor = JSON.parse(localStorage.getItem("cursos_db") || "[]");
+            if (cursosPreceptor.length === 0) {
+                cursosPreceptor = [
+                    { id: "1A", nombre: "1° Año A", anio: 1, division: "A" },
+                    { id: "1B", nombre: "1° Año B", anio: 1, division: "B" },
+                    { id: "2A", nombre: "2° Año A", anio: 2, division: "A" }
+                ];
+                localStorage.setItem("cursos_db", JSON.stringify(cursosPreceptor));
+            }
+
+            const selectAsistencia = document.getElementById("selectCurso");
+            const selectAsignar = document.getElementById("selectCursoAsignar");
+
+            selectAsistencia.innerHTML = "";
+            selectAsignar.innerHTML = "";
+
+            cursosPreceptor.forEach(c => {
+                const cId = c.id;
+                const cNombre = c.nombre || `${c.anio}° Año ${c.division}`;
+                selectAsistencia.innerHTML += `<option value="${cId}">${cNombre}</option>`;
+                selectAsignar.innerHTML += `<option value="${cId}">${cNombre}</option>`;
+            });
+
+            alumnosDisponibles = [
+                { id: 101, dni: "47111222", nombre: "Álvarez, Mateo", email: "mateo@alumno.edu.ar" },
+                { id: 102, dni: "47222333", nombre: "Benítez, Sofia", email: "sofia@alumno.edu.ar" },
+                { id: 103, dni: "47333444", nombre: "Castro, Lucas", email: "lucas@alumno.edu.ar" },
+                { id: 104, dni: "47444555", nombre: "Díaz, Valentina", email: "valentina@alumno.edu.ar" },
+                { id: 105, dni: "47555666", nombre: "Fernández, Joaquín", email: "joaquin@alumno.edu.ar" }
+            ];
+
+            if (Object.keys(alumnosCursosMap).length === 0) {
+                const defaultCursoId = cursosPreceptor[0].id;
+                alumnosCursosMap[defaultCursoId] = [alumnosDisponibles[0], alumnosDisponibles[1], alumnosDisponibles[2]];
+                localStorage.setItem("alumnos_cursos_db", JSON.stringify(alumnosCursosMap));
+            }
+
+            // Datos iniciales de prueba en historial de asistencia si está vacío
+            if (asistenciaHistorial.length === 0) {
+                const todayStr = new Date().toISOString().split("T")[0];
+                asistenciaHistorial = [
+                    { fecha: todayStr, curso: "1° Año A", alumno: "Álvarez, Mateo", dni: "47111222", estado: "Presente", detalle: "-" },
+                    { fecha: todayStr, curso: "1° Año A", alumno: "Benítez, Sofia", dni: "47222333", estado: "Ausente", detalle: "Sin justificar" },
+                    { fecha: todayStr, curso: "1° Año A", alumno: "Castro, Lucas", dni: "47333444", estado: "Tarde", detalle: "15 min tarde" }
+                ];
+                localStorage.setItem("asistencia_historial_db", JSON.stringify(asistenciaHistorial));
+            }
+
+            cargarListaAlumnos();
+            renderAlumnosDelCursoSeleccionado();
+            renderCalendario();
+        }
+
+        // ================= CALENDARIO INTERACTIVO =================
+        function cambiarMesCalendario(delta) {
+            calendarViewDate.setMonth(calendarViewDate.getMonth() + delta);
+            renderCalendario();
+        }
+
+        function toggleExpandirCalendario() {
+            const wrapper = document.getElementById("calendarWrapper");
+            calendarExpanded = !calendarExpanded;
+            if (calendarExpanded) {
+                wrapper.style.maxWidth = "100%";
+                wrapper.style.padding = "10px";
+            } else {
+                wrapper.style.maxWidth = "";
+            }
+        }
+
+        function limpiarFiltroDniCalendario() {
+            document.getElementById("filterCalendarDni").value = "";
+            document.getElementById("studentStatsCard").style.display = "none";
+            renderCalendario();
+        }
+
+        function renderCalendario() {
+            const year = calendarViewDate.getFullYear();
+            const month = calendarViewDate.getMonth();
+
+            const monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            document.getElementById("calendarMonthTitle").textContent = `${monthNames[month]} ${year}`;
+
+            const grid = document.getElementById("calendarGrid");
+            grid.innerHTML = "";
+
+            const daysOfWeek = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+            daysOfWeek.forEach(d => {
+                const header = document.createElement("div");
+                header.className = "calendar-day-header";
+                header.textContent = d;
+                grid.appendChild(header);
+            });
+
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const totalDays = new Date(year, month + 1, 0).getDate();
+
+            const filterDni = document.getElementById("filterCalendarDni").value.trim();
+
+            let statP = 0, statA = 0, statT = 0, statJ = 0;
+
+            // Días de relleno anterior
+            for (let i = 0; i < firstDayIndex; i++) {
+                const emptyCell = document.createElement("div");
+                emptyCell.style.opacity = "0.2";
+                grid.appendChild(emptyCell);
+            }
+
+            for (let day = 1; day <= totalDays; day++) {
+                const dayStr = day < 10 ? `0${day}` : `${day}`;
+                const monthStr = (month + 1) < 10 ? `0${month + 1}` : `${month + 1}`;
+                const fechaIso = `${year}-${monthStr}-${dayStr}`;
+
+                let registrosDia = asistenciaHistorial.filter(r => r.fecha === fechaIso);
+
+                if (filterDni) {
+                    registrosDia = registrosDia.filter(r => String(r.dni).trim() === filterDni);
+                }
+
+                const cell = document.createElement("div");
+                cell.className = "calendar-day-cell";
+
+                let mainStatus = "";
+                let statusDots = "";
+
+                if (filterDni && registrosDia.length > 0) {
+                    mainStatus = registrosDia[0].estado;
+                    cell.classList.add(`status-${mainStatus}`);
+                    if (mainStatus === "Presente") statP++;
+                    else if (mainStatus === "Ausente") statA++;
+                    else if (mainStatus === "Tarde") statT++;
+                    else if (mainStatus === "Justificado") statJ++;
+                } else if (registrosDia.length > 0) {
+                    const hasAusente = registrosDia.some(r => r.estado === "Ausente");
+                    const hasJustificado = registrosDia.some(r => r.estado === "Justificado");
+                    const hasTarde = registrosDia.some(r => r.estado === "Tarde");
+
+                    if (hasAusente) cell.classList.add("status-Ausente");
+                    else if (hasJustificado) cell.classList.add("status-Justificado");
+                    else if (hasTarde) cell.classList.add("status-Tarde");
+                    else cell.classList.add("status-Presente");
+
+                    statusDots = `<span style="font-size:0.7rem; color:var(--text-muted);">${registrosDia.length} reg.</span>`;
+                }
+
+                cell.innerHTML = `
+                    <div style="font-weight:bold; font-size:1.1rem; color:#fff;">${day}</div>
+                    ${mainStatus ? `<span style="font-size:0.75rem; font-weight:bold;">${mainStatus}</span>` : statusDots}
+                `;
+
+                cell.onclick = () => seleccionarDiaCalendario(fechaIso, filterDni);
+                grid.appendChild(cell);
+            }
+
+            // Actualizar estadísticas de alumno si hay filtro DNI
+            const statsCard = document.getElementById("studentStatsCard");
+            if (filterDni) {
+                statsCard.style.display = "block";
+                document.getElementById("studentStatsTitle").textContent = `📊 Estadísticas de Presentismo (DNI: ${filterDni})`;
+                document.getElementById("statAlumP").textContent = statP;
+                document.getElementById("statAlumA").textContent = statA;
+                document.getElementById("statAlumT").textContent = statT;
+                document.getElementById("statAlumJ").textContent = statJ;
+            } else {
+                statsCard.style.display = "none";
+            }
+        }
+
+        function seleccionarDiaCalendario(fechaIso, filterDni) {
+            diaSeleccionadoFecha = fechaIso;
+            document.getElementById("calendarDayDetailTitle").textContent = `Detalle de Asistencia - Fecha: ${fechaIso}`;
+            document.getElementById("calendarDayDetail").style.display = "block";
+            document.getElementById("calendarDayDetail").scrollIntoView({ behavior: 'smooth' });
+
+            const tbody = document.getElementById("tablaCalendarDayBody");
+            tbody.innerHTML = "";
+
+            let registros = asistenciaHistorial.filter(r => r.fecha === fechaIso);
+            if (filterDni) {
+                registros = registros.filter(r => String(r.dni).trim() === filterDni);
+            }
+
+            if (registros.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Sin registros de asistencia guardados para la fecha ${fechaIso}.</td></tr>`;
+                return;
+            }
+
+            registros.forEach((reg, index) => {
+                let badgeClass = "badge-presente";
+                if (reg.estado === "Ausente") badgeClass = "badge-ausente";
+                else if (reg.estado === "Tarde") badgeClass = "badge-tarde";
+                else if (reg.estado === "Justificado") badgeClass = "badge-justificado";
+
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td style="font-weight:600; color:#fff;">${reg.alumno}</td>
+                    <td>${reg.dni}</td>
+                    <td>${reg.curso}</td>
+                    <td><span class="badge ${badgeClass}">${reg.estado}</span></td>
+                    <td>${reg.detalle || '-'}</td>
+                    <td>
+                        ${reg.estado === "Ausente" ? `<button class="btn btn-secondary" onclick="justificarAusenciaEnHistorial('${reg.fecha}', '${reg.dni}')" style="color:var(--info); padding:4px 8px; font-size:0.8rem;">🔵 Justificar Falta</button>` : '<span style="font-size:0.8rem; color:var(--text-muted);">Sin acción</span>'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function justificarAusenciaEnHistorial(fechaIso, dni) {
+            const motivo = prompt(`Ingrese el motivo o número de certificado médico para justificar la falta del DNI ${dni}:`);
+            if (!motivo || !motivo.trim()) return;
+
+            const reg = asistenciaHistorial.find(r => r.fecha === fechaIso && String(r.dni).trim() === String(dni).trim());
+            if (reg) {
+                reg.estado = "Justificado";
+                reg.detalle = `Justificado: ${motivo.trim()}`;
+                localStorage.setItem("asistencia_historial_db", JSON.stringify(asistenciaHistorial));
+                alert("✅ Falta justificada correctamente.");
+                renderCalendario();
+                seleccionarDiaCalendario(fechaIso, document.getElementById("filterCalendarDni").value.trim());
+            }
+        }
+
+        function cerrarDetalleDiaCalendario() {
+            document.getElementById("calendarDayDetail").style.display = "none";
+            diaSeleccionadoFecha = null;
+        }
+
+        // ================= ASISTENCIA DIARIA Y MATRICULACIÓN =================
+        function cargarListaAlumnos() {
+            const cursoId = document.getElementById("selectCurso").value;
+            const lista = alumnosCursosMap[cursoId] || [];
+
+            document.getElementById("countCurso").textContent = lista.length;
+            const tbody = document.getElementById("tablaAsistenciaBody");
+            tbody.innerHTML = "";
+
+            if (lista.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No hay alumnos matriculados en este curso. Asigne alumnos desde la pestaña 'Matriculación / Alumnos por Curso'.</td></tr>`;
+                return;
+            }
+
+            lista.forEach((alumno, index) => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${index + 1}</td>
+                    <td style="font-weight:600; color:#fff;">${alumno.nombre}</td>
+                    <td>${alumno.dni}</td>
+                    <td>
+                        <select id="estado_${alumno.id}" class="select-asistencia" style="padding: 6px 12px; width: auto;">
+                            <option value="Presente" selected>🟢 Presente</option>
+                            <option value="Ausente">🔴 Ausente</option>
+                            <option value="Tarde">🟡 Llegada Tarde</option>
+                            <option value="Justificado">🔵 Justificado</option>
+                        </select>
+                    </td>
+                    <td>
+                        <input type="text" id="obs_${alumno.id}" placeholder="Nota opcional..." style="padding: 6px 12px; font-size: 0.85rem;">
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAlumnosDelCursoSeleccionado() {
+            const cursoId = document.getElementById("selectCursoAsignar").value;
+            const cursoObj = cursosPreceptor.find(c => String(c.id) === String(cursoId));
+            const titulo = document.getElementById("tituloCursoMatriculado");
+            if (cursoObj) {
+                titulo.textContent = cursoObj.nombre || `${cursoObj.anio}° Año ${cursoObj.division}`;
+            }
+
+            const tbody = document.getElementById("tablaAlumnosMatriculadosBody");
+            tbody.innerHTML = "";
+
+            const lista = alumnosCursosMap[cursoId] || [];
+            if (lista.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No hay alumnos inscriptos en este curso.</td></tr>`;
+                return;
+            }
+
+            lista.forEach((alumno, index) => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${index + 1}</td>
+                    <td style="font-weight:600; color:#fff;">${alumno.nombre}</td>
+                    <td>${alumno.dni}</td>
+                    <td>${alumno.email || '-'}</td>
+                    <td>
+                        <button class="btn btn-secondary" onclick="quitarAlumnoDeCurso('${cursoId}', ${alumno.id})" style="color:#ef4444; padding:4px 8px; font-size:0.8rem;">
+                            ✕ Quitar del Curso
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function asignarAlumnoACurso(e) {
+            e.preventDefault();
+            const cursoId = document.getElementById("selectCursoAsignar").value;
+            const dniBuscado = document.getElementById("inputDniAlumnoAsignar").value.trim();
+
+            if (!cursoId || !dniBuscado) { alert("Ingrese el curso y el número de DNI."); return; }
+
+            let alumObj = alumnosDisponibles.find(a => String(a.dni).trim() === String(dniBuscado));
+
+            if (!alumObj) {
+                try {
+                    const usuariosLocales = JSON.parse(localStorage.getItem("user_db") || "[]");
+                    const userMatch = usuariosLocales.find(u => String(u.dni).trim() === String(dniBuscado));
+                    if (userMatch) {
+                        alumObj = {
+                            id: userMatch.id || Date.now(),
+                            dni: userMatch.dni,
+                            nombre: userMatch.name || `${userMatch.nombre || ''} ${userMatch.apellido || ''}`,
+                            email: userMatch.email
+                        };
+                    }
+                } catch(err){}
+            }
+
+            if (!alumObj) {
+                const nombreInput = prompt(`No se encontró un alumno registrado previamente con el DNI ${dniBuscado}.\nIngrese el Nombre y Apellido para matricularlo en este curso:`);
+                if (!nombreInput || !nombreInput.trim()) return;
+                alumObj = {
+                    id: Date.now(),
+                    dni: dniBuscado,
+                    nombre: nombreInput.trim(),
+                    email: `${dniBuscado}@alumno.edu.ar`
+                };
+                alumnosDisponibles.push(alumObj);
+            }
+
+            if (!alumnosCursosMap[cursoId]) alumnosCursosMap[cursoId] = [];
+
+            if (alumnosCursosMap[cursoId].some(a => String(a.dni).trim() === String(dniBuscado))) {
+                alert(`El alumno con DNI ${dniBuscado} (${alumObj.nombre}) ya se encuentra matriculado en este curso.`);
+                return;
+            }
+
+            alumnosCursosMap[cursoId].push(alumObj);
+            localStorage.setItem("alumnos_cursos_db", JSON.stringify(alumnosCursosMap));
+
+            alert(`✅ Alumno "${alumObj.nombre}" (DNI: ${dniBuscado}) matriculado correctamente.`);
+            document.getElementById("inputDniAlumnoAsignar").value = "";
+            renderAlumnosDelCursoSeleccionado();
+            cargarListaAlumnos();
+        }
+
+        function quitarAlumnoDeCurso(cursoId, alumnoId) {
+            if (confirm("¿Desea quitar a este alumno del curso?")) {
+                if (alumnosCursosMap[cursoId]) {
+                    alumnosCursosMap[cursoId] = alumnosCursosMap[cursoId].filter(a => String(a.id) !== String(alumnoId));
+                    localStorage.setItem("alumnos_cursos_db", JSON.stringify(alumnosCursosMap));
+                    renderAlumnosDelCursoSeleccionado();
+                    cargarListaAlumnos();
+                }
+            }
+        }
+
+        function marcarTodos(estado) {
+            const selects = document.querySelectorAll(".select-asistencia");
+            selects.forEach(s => {
+                if (estado === 'P') s.value = "Presente";
+            });
+        }
+
+        function guardarAsistencia() {
+            const cursoId = document.getElementById("selectCurso").value;
+            const cursoObj = cursosPreceptor.find(c => String(c.id) === String(cursoId));
+            const cursoNombre = cursoObj ? (cursoObj.nombre || `${cursoObj.anio}° Año ${cursoObj.division}`) : cursoId;
+
+            const fechaIso = document.getElementById("fechaAsistencia").value;
+            const tbody = document.getElementById("tablaAsistenciaBody");
+            const rows = tbody.querySelectorAll("tr");
+
+            let pCount = 0, aCount = 0, tCount = 0, jCount = 0;
+            const nuevosRegistros = [];
+
+            rows.forEach(row => {
+                if (row.cells.length < 5) return;
+                const nombre = row.cells[1].textContent;
+                const dni = row.cells[2].textContent;
+                const select = row.querySelector("select");
+                const obsInput = row.querySelector("input");
+                if (!select) return;
+
+                const estado = select.value;
+                const obs = obsInput ? obsInput.value : "";
+
+                if (estado === "Presente") pCount++;
+                else if (estado === "Ausente") aCount++;
+                else if (estado === "Tarde") tCount++;
+                else if (estado === "Justificado") jCount++;
+
+                const reg = {
+                    fecha: fechaIso,
+                    hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    alumno: nombre,
+                    dni: dni,
+                    curso: cursoNombre,
+                    estado: estado,
+                    detalle: obs || "-"
+                };
+
+                nuevosRegistros.push(reg);
+                asistenciaHistorial.push(reg);
+            });
+
+            localStorage.setItem("asistencia_historial_db", JSON.stringify(asistenciaHistorial));
+
+            registrosHoy = [...nuevosRegistros, ...registrosHoy];
+
+            document.getElementById("statPresentes").textContent = pCount;
+            document.getElementById("statAusentes").textContent = aCount;
+            document.getElementById("statTardanzas").textContent = tCount;
+            document.getElementById("statJustificados").textContent = jCount;
+
+            actualizarPlanillaResumen();
+            renderCalendario();
+
+            alert(`✅ Asistencia guardada correctamente para ${cursoNombre} (${nuevosRegistros.length} alumnos procesados).`);
+        }
+
+        function actualizarPlanillaResumen() {
+            const tbody = document.getElementById("tablaRegistrosBody");
+            if (registrosHoy.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Sin registros aún.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = "";
+            registrosHoy.forEach(reg => {
+                let badgeClass = "badge-presente";
+                if (reg.estado === "Ausente") badgeClass = "badge-ausente";
+                else if (reg.estado === "Tarde") badgeClass = "badge-tarde";
+                else if (reg.estado === "Justificado") badgeClass = "badge-justificado";
+
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${reg.hora}</td>
+                    <td style="font-weight:600; color:#fff;">${reg.alumno}</td>
+                    <td>${reg.curso}</td>
+                    <td><span class="badge ${badgeClass}">${reg.estado}</span></td>
+                    <td>${reg.detalle}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function registrarNovedad(e) {
+            e.preventDefault();
+            const alum = document.getElementById("novAlumno").value;
+            const tipo = document.getElementById("novTipo").value;
+            const det = document.getElementById("novDetalle").value;
+
+            novedadesHistorial.unshift({ alumno: alum, tipo: tipo, detalle: det, fecha: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+
+            const cont = document.getElementById("listaNovedades");
+            cont.innerHTML = "";
+            novedadesHistorial.forEach(n => {
+                const card = document.createElement("div");
+                card.className = "user-card";
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h4 style="color:var(--accent-gold);">${n.alumno}</h4>
+                        <span class="badge badge-info">${n.fecha}</span>
+                    </div>
+                    <p style="color:#fff; margin-top:4px; font-weight:600;">${n.tipo}</p>
+                    <p style="font-size:0.9rem;">${n.detalle}</p>
+                `;
+                cont.appendChild(card);
+            });
+
+            document.getElementById("formNovedad").reset();
+            alert("✅ Novedad registrada con éxito.");
+        }
+
+        function switchPreceptorTab(tabId, btn) {
+            document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+            document.querySelectorAll(".tab-btn").forEach(el => el.classList.remove("active"));
+            document.getElementById(tabId).classList.add("active");
+            btn.classList.add("active");
+            if (tabId === "tab-calendario") renderCalendario();
+        }
+
+        // Toggle Menú Drawer
+        document.addEventListener("DOMContentLoaded", () => {
+            const hamburgerBtn = document.getElementById("hamburgerBtn");
+            const sidebarDrawer = document.getElementById("sidebarDrawer");
+            const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+            const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+            if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+                hamburgerBtn.addEventListener("click", () => {
+                    sidebarDrawer.classList.add("open");
+                    sidebarBackdrop.classList.add("open");
+                });
+                const closeSidebar = () => {
+                    sidebarDrawer.classList.remove("open");
+                    sidebarBackdrop.classList.remove("open");
+                };
+                if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+                sidebarBackdrop.addEventListener("click", closeSidebar);
+            }
+
+            inicializarPreceptor();
+        });
+    </script>
+</body>
+</html>

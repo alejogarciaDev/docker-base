@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Política de Privacidad - SIGEN</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-color: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent-color: #4f46e5;
+            --accent-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            --font-family: 'Outfit', sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            line-height: 1.6;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(79, 70, 229, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(124, 58, 237, 0.05) 0%, transparent 45%);
+        }
+
+        header {
+            border-bottom: 1px solid var(--card-border);
+            padding: 24px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(12px);
+            background: rgba(11, 15, 25, 0.7);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-decoration: none;
+        }
+
+        .back-btn {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: color 0.2s;
+        }
+        .back-btn:hover {
+            color: var(--text-color);
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 60px auto;
+            padding: 0 24px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 24px;
+            letter-spacing: -0.03em;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .last-update {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 40px;
+        }
+
+        .privacy-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 32px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        h2 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--text-color);
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            padding-bottom: 8px;
+        }
+
+        p {
+            color: #d1d5db;
+            margin-bottom: 20px;
+            font-size: 1rem;
+        }
+
+        ul {
+            margin-bottom: 20px;
+            padding-left: 20px;
+            color: #d1d5db;
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--card-border);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="index.html" class="logo">SIGEN</a>
+        <a href="index.html" class="back-btn">← Volver al Portal</a>
+    </header>
+
+    <main class="container">
+        <h1>Política de Privacidad</h1>
+        <div class="last-update">Última actualización: 29 de junio de 2026</div>
+
+        <div class="privacy-card">
+            <h2>1. Información que Recopilamos</h2>
+            <p>Para el correcto funcionamiento de nuestra plataforma de gestión escolar y comunicación institucional (SIGEN), recopilamos información personal obligatoria de nuestros alumnos, docentes y personal de administración:</p>
+            <ul>
+                <li><strong>Datos identificativos:</strong> Nombre, apellido y número de DNI.</li>
+                <li><strong>Datos de contacto y localización:</strong> Domicilio completo.</li>
+                <li><strong>Datos demográficos:</strong> Fecha de nacimiento.</li>
+                <li><strong>Datos académicos y de sistema:</strong> Correo electrónico institucional, rol asignado, calificaciones, asistencias y registros de auditoría de actividad.</li>
+            </ul>
+        </div>
+
+        <div class="privacy-card">
+            <h2>2. Finalidad del Tratamiento de Datos</h2>
+            <p>La información recopilada se utiliza exclusivamente para fines académicos y administrativos de la institución educativa:</p>
+            <ul>
+                <li>Validar la identidad del alumno y del docente en las actas y registros oficiales.</li>
+                <li>Habilitar la comunicación institucional y la notificación de novedades, tareas y calificaciones.</li>
+                <li>Gestionar trámites administrativos, solicitud de constancias de alumno regular e historial de legajos.</li>
+                <li>Garantizar la seguridad y el control de accesos al campus virtual.</li>
+            </ul>
+        </div>
+
+        <div class="privacy-card">
+            <h2>3. Resguardo y Confidencialidad</h2>
+            <p>La institución se compromete a no compartir, vender ni transferir sus datos personales a terceros sin su consentimiento expreso, con excepción de los requerimientos gubernamentales realizados por los ministerios de educación correspondientes para validar la titulación oficial o el estado escolar.</p>
+            <p>Sus datos están almacenados de forma segura mediante técnicas de encriptación y control de acceso estricto a las bases de datos institucionales.</p>
+        </div>
+
+        <div class="privacy-card">
+            <h2>4. Derechos de Acceso, Rectificación y Supresión</h2>
+            <p>Los usuarios de la plataforma (o sus tutores legales en caso de menores de edad) tienen el derecho a solicitar el acceso a sus datos, la rectificación de cualquier error en su información personal y la supresión de sus cuentas cuando el vínculo con la institución haya finalizado de forma definitiva.</p>
+            <p>Para ejercer estos derechos, puede dirigirse por escrito a la secretaría o secretaría de alumnos de su respectiva institución educativa o contactarse al correo de soporte institucional.</p>
+        </div>
+    </main>
+
+    <footer>
+        <p>© 2026 SIGEN - Sistema de Gestión Escolar Multiinstitucional</p>
+    </footer>
+
+</body>
+</html>

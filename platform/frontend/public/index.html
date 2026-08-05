@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi Técnica - Iniciar Sesión</title>
+    <link rel="icon" type="image/png" href="/favicon.ico">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #070b13;
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-color: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent-color: #f39c12; /* Naranja/Amarillo de la App */
+            --accent-hover: #e67e22;
+            --input-border: rgba(255, 255, 255, 0.12);
+            --success: #10b981;
+            --error: #ef4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            /* Fondo similar al de la app con gradiente azul profundo y un brillo naranja/oro arriba a la derecha */
+            background-image: 
+                radial-gradient(circle at 80% 15%, rgba(243, 156, 18, 0.15) 0%, transparent 45%),
+                radial-gradient(circle at 15% 85%, rgba(13, 27, 42, 0.6) 0%, transparent 50%),
+                linear-gradient(135deg, #090e17 0%, #06090e 100%);
+            background-attachment: fixed;
+        }
+
+        /* Navbar */
+        .navbar {
+            backdrop-filter: blur(12px);
+            background: rgba(7, 11, 19, 0.6);
+            border-bottom: 1px solid var(--card-border);
+            padding: 16px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .navbar-brand {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+        }
+
+        .navbar-menu {
+            display: flex;
+            gap: 12px;
+        }
+
+        .nav-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 600;
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            font-size: 0.9rem;
+        }
+
+        .nav-link:hover, .nav-link.active {
+            color: var(--text-color);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        /* Container */
+        .container {
+            max-width: 1200px;
+            margin: 40px auto;
+            padding: 0 24px;
+            width: 100%;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        /* View Panels */
+        .view-panel {
+            display: none;
+            animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .view-panel.active {
+            display: block;
+        }
+
+        /* App Style Header (Logo + Title) */
+        .app-header {
+            text-align: center;
+            margin-bottom: 24px;
+            animation: fadeIn 1s ease-out;
+        }
+
+        .logo-box {
+            width: 110px;
+            height: 110px;
+            background: #040914;
+            border-radius: 28px;
+            padding: 16px;
+            margin: 0 auto 20px auto;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .logo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+
+        .app-header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 6px;
+            letter-spacing: -0.02em;
+        }
+
+        .app-header p {
+            font-size: 1rem;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        /* App-Style Login Card */
+        .login-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 28px;
+            padding: 40px 32px;
+            width: 100%;
+            max-width: 440px;
+            margin: 0 auto;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+            animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .login-card h2 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #ffffff;
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        /* Form Controls */
+        .form-group {
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        /* Icon Container inside Input */
+        .input-icon-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-icon-left {
+            position: absolute;
+            left: 16px;
+            color: var(--accent-color); /* Iconos dorados siempre como en la app */
+            display: flex;
+            align-items: center;
+            pointer-events: none;
+            transition: color 0.3s;
+        }
+
+        .input-icon-right {
+            position: absolute;
+            right: 16px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            transition: color 0.3s;
+        }
+        .input-icon-right:hover {
+            color: #ffffff;
+        }
+
+        .form-control {
+            width: 100%;
+            background: rgba(7, 11, 19, 0.4);
+            border: 1px solid var(--input-border);
+            border-radius: 14px;
+            padding: 16px 16px 16px 48px; /* Espacio para el icono a la izquierda */
+            color: var(--text-color);
+            font-family: inherit;
+            font-size: 0.95rem;
+            transition: all 0.3s ease;
+        }
+
+        /* Estilo especial para la contraseña */
+        .form-group-password .form-control {
+            padding-right: 48px; /* Espacio para el ojo de contraseña a la derecha */
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--accent-color);
+            background: rgba(7, 11, 19, 0.6);
+            box-shadow: 0 0 0 3px rgba(243, 156, 18, 0.15);
+        }
+
+        .form-control:focus ~ .input-icon-left {
+            color: var(--accent-color);
+        }
+
+        /* Etiqueta flotante para simular la app */
+        .password-label-floating {
+            position: absolute;
+            top: -10px;
+            left: 14px;
+            background: #090e17;
+            padding: 0 6px;
+            font-size: 0.75rem;
+            color: var(--accent-color);
+            font-weight: 600;
+            z-index: 10;
+            border-radius: 4px;
+        }
+
+        /* Botón Ingresar Naranja */
+        .btn-submit {
+            width: 100%;
+            background: var(--accent-color);
+            color: #000000;
+            font-weight: 700;
+            border: none;
+            border-radius: 16px;
+            padding: 16px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 12px;
+            box-shadow: 0 4px 15px rgba(243, 156, 18, 0.2);
+        }
+
+        .btn-submit:hover {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(243, 156, 18, 0.35);
+        }
+
+        .forgot-password-link {
+            display: block;
+            text-align: center;
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.85rem;
+            margin-top: 24px;
+            transition: color 0.2s;
+        }
+        .forgot-password-link:hover {
+            color: #ffffff;
+        }
+
+        /* Alert */
+        .alert {
+            padding: 12px 16px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            display: none;
+        }
+
+        .alert-error {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--error);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+        }
+
+        .alert-success {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        /* Directorio de Escuelas */
+        .school-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 24px;
+            margin-top: 30px;
+        }
+
+        .school-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 24px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 240px;
+            backdrop-filter: blur(10px);
+        }
+
+        .school-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
+        }
+
+        .school-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--school-color, var(--accent-color));
+        }
+
+        .school-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+
+        .school-info h3 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .school-domain {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .status-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .status-badge.online {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        .status-badge.offline {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--error);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+        }
+
+        .status-badge.checking {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+        }
+
+        .school-slogan {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            margin-bottom: 24px;
+            flex-grow: 1;
+            font-style: italic;
+        }
+
+        .school-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            font-family: inherit;
+            padding: 10px 20px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            border: none;
+        }
+
+        .btn-primary {
+            background: var(--accent-color);
+            color: #000000;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            color: var(--text-color);
+        }
+
+        .btn-outline:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Footer React Styles */
+        .footer-react {
+            background: rgba(7, 11, 19, 0.8);
+            border-top: 1px solid var(--card-border);
+            padding: 40px 24px 20px 24px;
+            margin-top: 80px;
+            font-family: 'Outfit', sans-serif;
+            backdrop-filter: blur(12px);
+        }
+        .footer-container-react {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 40px;
+            margin-bottom: 30px;
+        }
+        .footer-section-react h4 {
+            color: var(--text-color);
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            letter-spacing: -0.02em;
+        }
+        .footer-section-react p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+        .footer-section-react ul {
+            list-style: none;
+            padding: 0;
+        }
+        .footer-section-react ul li {
+            margin-bottom: 10px;
+        }
+        .footer-section-react ul li a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: color 0.2s ease;
+        }
+        .footer-section-react ul li a:hover {
+            color: var(--text-color);
+        }
+        .social-icons-react {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+        .footer-social-icon {
+            width: 24px;
+            height: 24px;
+            transition: transform 0.2s ease, filter 0.2s ease;
+            filter: brightness(0.8);
+        }
+        .footer-social-icon:hover {
+            transform: scale(1.1);
+            filter: brightness(1);
+        }
+        .footer-bottom-react {
+            max-width: 1200px;
+            margin: 0 auto;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            padding-top: 20px;
+            text-align: center;
+        }
+        .footer-bottom-react p {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <a href="#" class="navbar-brand" onclick="switchView('login-view', null)">
+            <span>Mi Técnica</span>
+        </a>
+        <div class="navbar-menu">
+            <a href="#" class="nav-link active" id="link-login" onclick="switchView('login-view', this)">Iniciar Sesión</a>
+            <a href="#" class="nav-link" id="link-schools" onclick="switchView('schools-view', this)">Directorio</a>
+            <a href="#" class="nav-link" id="link-register" onclick="switchView('register-view', this)">Registrar Escuela</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        
+        <!-- Panel 1: Login (Default View formatted as App screen) -->
+        <div id="login-view" class="view-panel active">
+            <!-- App-style Header -->
+            <div class="app-header">
+                <div class="logo-box">
+                    <img src="/imagenes/logo_login.jpg" alt="Mi Técnica Logo">
+                </div>
+                <h1>Mi Técnica</h1>
+                <p>Sistema Integral de Gestión Educativa</p>
+            </div>
+
+            <!-- Login Card -->
+            <div class="login-card">
+                <h2>Iniciar Sesión</h2>
+                
+                <div id="login-alert" class="alert alert-error"></div>
+
+                <form id="global-login-form">
+                    <!-- Usuario/Correo -->
+                    <div class="form-group">
+                        <div class="input-icon-wrapper">
+                            <span class="input-icon-left">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="12" cy="7" r="4"></circle>
+                                </svg>
+                            </span>
+                            <input type="text" id="email" class="form-control" placeholder="Correo electrónico o DNI" required>
+                        </div>
+                    </div>
+
+                    <!-- Contraseña -->
+                    <div class="form-group form-group-password">
+                        <div class="input-icon-wrapper">
+                            <span class="input-icon-left">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </span>
+                            <input type="password" id="password" class="form-control" placeholder="Contraseña" required>
+                            <button type="button" id="eye-icon" class="input-icon-right" onclick="togglePasswordVisibility()">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-submit">Ingresar</button>
+                </form>
+
+                <a href="#" class="forgot-password-link">¿Olvidaste tu contraseña?</a>
+            </div>
+        </div>
+
+        <!-- Panel 2: Directorio de Escuelas -->
+        <div id="schools-view" class="view-panel">
+            <div class="app-header">
+                <h1>Directorio Escolar</h1>
+                <p>Busca e ingresa a las escuelas técnicas vinculadas al ecosistema.</p>
+            </div>
+            <div class="school-grid" id="schools-container">
+                <p style="grid-column: 1/-1; text-align: center; color: var(--text-muted);">Cargando escuelas registradas...</p>
+            </div>
+        </div>
+
+        <!-- Panel 3: Registrar Escuela -->
+        <div id="register-view" class="view-panel">
+            <div class="app-header">
+                <h1>Registrar Escuela</h1>
+                <p>Agrega una nueva institución técnica a la base de datos de Supabase.</p>
+            </div>
+            <div class="login-card" style="max-width: 500px;">
+                <h2>Nueva Institución</h2>
+                
+                <div id="register-alert" class="alert"></div>
+
+                <form id="register-school-form">
+                    <div class="form-group">
+                        <input type="text" id="school-name" class="form-control" style="padding-left:16px;" placeholder="Nombre de la Escuela (Ej: E.E.S.T. N°2)" required>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="school-short" class="form-control" style="padding-left:16px;" placeholder="Identificador corto (Ej: tecnica2)" required>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="school-domain" class="form-control" style="padding-left:16px;" placeholder="Dominio de Servidor (Ej: tecnica2.edu.ar)" required>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="school-slogan" class="form-control" style="padding-left:16px;" placeholder="Eslogan institucional">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom:15px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Color Primario</label>
+                            <input type="color" id="school-primary" class="form-control" style="height:50px; padding:4px;" value="#1a3a5c">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Color Secundario</label>
+                            <input type="color" id="school-secondary" class="form-control" style="height:50px; padding:4px;" value="#e67e22">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-submit">Crear y Registrar</button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+
+    <footer class="footer-react"><div class="footer-container-react"><div class="footer-section-react"><h4>Sobre nosotros</h4><p>Plataforma para jugadores de League of Legends. Comparte, analiza y mejora tu juego junto a la comunidad de MidTower.</p></div><div class="footer-section-react"><h4>Enlaces</h4><ul><li><a href="/" data-discover="true">Inicio</a></li><li><a href="https://discord.gg/zkBQCWT7A9" target="_blank" rel="noreferrer">Discord</a></li><li><a href="https://github.com/AlejoG2802" target="_blank" rel="noreferrer">Contacto / GitHub</a></li><li><a href="/sistema/privacy.html">Política de Privacidad</a></li></ul></div><div class="footer-section-react"><h4>Siguenos</h4><div class="social-icons-react"><a href="https://x.com/MidTower_GG" target="_blank" rel="noreferrer"><img alt="Twitter X" class="footer-social-icon" src="/img/x.png"></a><a href="https://www.instagram.com/midtower.gg/" target="_blank" rel="noreferrer"><img alt="Instagram" class="footer-social-icon" src="/img/ig.svg.svg"></a></div></div></div><div class="footer-bottom-react"><p>© 2026 MidTower. Todos los derechos reservados.</p></div></footer>
+
+    <script>
+        const SUPABASE_URL = "https://ajqcibpkafteyckevkbu.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_pd_GawxP4O9WZzdYWGINwA_YVbXlW4Z";
+
+        // Mostrar / Ocultar contraseña
+        function togglePasswordVisibility() {
+            const pwdInput = document.getElementById("password");
+            const eyeIcon = document.getElementById("eye-icon");
+            if (pwdInput.type === "password") {
+                pwdInput.type = "text";
+                eyeIcon.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                    </svg>
+                `;
+            } else {
+                pwdInput.type = "password";
+                eyeIcon.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                `;
+            }
+        }
+
+        // Cambiar vistas del panel
+        function switchView(viewId, linkEl) {
+            document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            
+            document.getElementById(viewId).classList.add('active');
+            if (linkEl) {
+                linkEl.classList.add('active');
+            } else {
+                if (viewId === 'login-view') {
+                    document.getElementById('link-login').classList.add('active');
+                }
+            }
+
+            if (viewId === 'schools-view') {
+                loadSchools();
+            }
+        }
+
+        // Cargar Escuelas desde Supabase
+        async function loadSchools() {
+            const container = document.getElementById("schools-container");
+            try {
+                const resp = await fetch(`${SUPABASE_URL}/rest/v1/schools?select=*`, {
+                    headers: {
+                        "apikey": SUPABASE_ANON_KEY,
+                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+                    }
+                });
+                if (!resp.ok) throw new Error("Error al obtener listado de escuelas desde Supabase");
+                const schools = await resp.json();
+                
+                if (schools.length === 0) {
+                    container.innerHTML = `
+                        <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">
+                            <p>No hay escuelas registradas en Supabase.</p>
+                            <button class="btn btn-outline" style="margin-top:16px;" onclick="switchView('register-view')">Registrar Primera Escuela</button>
+                        </div>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = schools.map(school => {
+                    const primaryColor = school.primary_color || school.primaryColor || "#3b82f6";
+                    const schoolApiUrl = school.api_url || school.apiUrl || "http://127.0.0.1:8001";
+                    return `
+                        <div class="school-card" style="--school-color: ${primaryColor}" id="school-card-${school.id}">
+                            <div class="school-header">
+                                <div class="school-info">
+                                    <h3>${school.name}</h3>
+                                    <div class="school-domain">${school.domain}</div>
+                                </div>
+                                <span class="status-badge checking" id="status-badge-${school.id}">Verificando...</span>
+                            </div>
+                            <div class="school-slogan">${school.slogan || 'Sin eslogan definido'}</div>
+                            <div class="school-actions">
+                                <button class="btn btn-primary" onclick="enterSchool('${school.domain}', '${schoolApiUrl}')">Entrar</button>
+                                <a href="mailto:${school.email || ''}" class="btn btn-outline">Contacto</a>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+
+                // Verificar estado de cada backend en paralelo
+                schools.forEach(school => checkSchoolHealth(school));
+
+            } catch (err) {
+                container.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--error);">Error al conectar con Supabase: ${err.message}</p>`;
+            }
+        }
+
+        // Verificar el estado de salud de un backend
+        async function checkSchoolHealth(school) {
+            const badge = document.getElementById(`status-badge-${school.id}`);
+            const apiUrl = school.api_url || school.apiUrl || "http://127.0.0.1:8001";
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 3000);
+                const resp = await fetch(`${apiUrl}/health`, { 
+                    signal: controller.signal,
+                    headers: {
+                        "bypass-tunnel-reminder": "true"
+                    }
+                });
+                clearTimeout(timeoutId);
+                if (resp.ok) {
+                    badge.textContent = "Online";
+                    badge.className = "status-badge online";
+                } else {
+                    badge.textContent = "Offline";
+                    badge.className = "status-badge offline";
+                }
+            } catch (e) {
+                badge.textContent = "Offline";
+                badge.className = "status-badge offline";
+            }
+        }
+
+        // Guardar configuración e ingresar a la escuela
+        function enterSchool(domain, apiUrl) {
+            localStorage.setItem("SIGEN_API_BASE", apiUrl);
+            localStorage.setItem("SIGEN_ACTIVE_DOMAIN", domain);
+            window.location.href = "/sistema/login.html";
+        }
+
+        // Login Global mediante Supabase (Flujo igual a la App móvil)
+        document.getElementById("global-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+            const alertEl = document.getElementById("login-alert");
+            alertEl.style.display = "none";
+
+            try {
+                let resolvedApiUrl = null;
+                let resolvedSchoolMap = null;
+
+                // 1. Intentar buscar en la tabla centralizada de alumnos en Supabase
+                try {
+                    const alumnosResp = await fetch(`${SUPABASE_URL}/rest/v1/alumnos?select=*,schools:escuela_id(*)&correo_electronico=eq.${encodeURIComponent(email)}&contrasena=eq.${encodeURIComponent(password)}`, {
+                        headers: {
+                            "apikey": SUPABASE_ANON_KEY,
+                            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+                        }
+                    });
+                    if (alumnosResp.ok) {
+                        const alumnosList = await alumnosResp.json();
+                        if (alumnosList.length > 0) {
+                            const alumnoData = alumnosList[0];
+                            resolvedSchoolMap = alumnoData.schools;
+                            if (resolvedSchoolMap) {
+                                resolvedApiUrl = resolvedSchoolMap.api_url || resolvedSchoolMap.apiUrl;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.warn("Búsqueda centralizada de alumnos falló o tabla no existe:", e);
+                }
+
+                // 2. Si no es un alumno centralizado, fallback al flujo de perfiles estándar de Supabase Auth
+                if (!resolvedApiUrl) {
+                    const authResp = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+                        method: "POST",
+                        headers: {
+                            "apikey": SUPABASE_ANON_KEY,
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ email, password })
+                    });
+
+                    if (!authResp.ok) {
+                        const errData = await authResp.json().catch(() => ({}));
+                        throw new Error(errData.error_description || "Credenciales incorrectas de Supabase Auth.");
+                    }
+
+                    const authData = await authResp.json();
+                    const user = authData.user;
+                    const centralToken = authData.access_token;
+
+                    // Buscar perfil en Supabase rest api
+                    const profileResp = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*,schools:school_id(*)&id=eq.${user.id}`, {
+                        headers: {
+                            "apikey": SUPABASE_ANON_KEY,
+                            "Authorization": `Bearer ${centralToken}`
+                        }
+                    });
+
+                    if (!profileResp.ok) {
+                        throw new Error("No se pudo obtener el perfil de usuario en Supabase.");
+                    }
+
+                    const profiles = await profileResp.json();
+                    if (profiles.length === 0) {
+                        throw new Error("No se encontró el perfil en la base de datos de Supabase.");
+                    }
+
+                    resolvedSchoolMap = profiles[0].schools;
+                    if (!resolvedSchoolMap) {
+                        throw new Error("El usuario no está asignado a ninguna escuela activa.");
+                    }
+                    resolvedApiUrl = resolvedSchoolMap.api_url || resolvedSchoolMap.apiUrl;
+                }
+
+                if (!resolvedApiUrl) {
+                    throw new Error("La escuela no tiene una URL de API válida configurada.");
+                }
+
+                // Configurar dinámicamente el frontend web
+                localStorage.setItem("SIGEN_API_BASE", resolvedApiUrl);
+                localStorage.setItem("SIGEN_ACTIVE_DOMAIN", resolvedSchoolMap.domain);
+                
+                // 3. Autenticación e inicio de sesión local contra el Backend de la Escuela
+                const localResp = await fetch(`${resolvedApiUrl}/auth/login`, {
+                    method: "POST",
+                    headers: { 
+                        "Content-Type": "application/json",
+                        "bypass-tunnel-reminder": "true"
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (!localResp.ok) {
+                    const localErr = await localResp.json().catch(() => ({ detail: "Error de autenticación local" }));
+                    throw new Error(localErr.detail || "No se pudo iniciar sesión en el servidor de la escuela.");
+                }
+
+                const localData = await localResp.json();
+                
+                localStorage.setItem("token", localData.access_token);
+                localStorage.setItem("user", JSON.stringify(localData.user));
+
+                // Guardar compatibilidad de sesión para paneles antiguos
+                sessionStorage.setItem("token", localData.access_token);
+                sessionStorage.setItem("user_id", localData.user.id);
+                sessionStorage.setItem("role", localData.user.role);
+                sessionStorage.setItem("name", localData.user.name);
+
+                // REDIRECCIÓN DIRECTA SEGÚN ROL (Flujo idéntico al login original)
+                const role = Number(localData.user.role);
+                if (role === 1) window.location.href = "/sistema/dashboard_ofalumnos.html";
+                else if (role === 2) window.location.href = "/sistema/dashboard_panol.html";
+                else if (role === 5) window.location.href = "/sistema/dashboard_profesor.html";
+                else if (role === 4) window.location.href = "/sistema/dashboard_alumno.html";
+                else window.location.href = "/sistema/index.html";
+
+            } catch (err) {
+                alertEl.textContent = err.message;
+                alertEl.style.display = "block";
+            }
+        });
+
+        // Registrar Nueva Escuela en Supabase
+        document.getElementById("register-school-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const name = document.getElementById("school-name").value;
+            const short_name = document.getElementById("school-short").value;
+            const domain = document.getElementById("school-domain").value;
+            const slogan = document.getElementById("school-slogan").value;
+            const primary_color = document.getElementById("school-primary").value;
+            const secondary_color = document.getElementById("school-secondary").value;
+            
+            const alertEl = document.getElementById("register-alert");
+            alertEl.style.display = "none";
+
+            try {
+                const resp = await fetch(`${SUPABASE_URL}/rest/v1/schools`, {
+                    method: "POST",
+                    headers: { 
+                        "Content-Type": "application/json",
+                        "apikey": SUPABASE_ANON_KEY,
+                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+                        "Prefer": "return=minimal"
+                    },
+                    body: JSON.stringify({
+                        name, short_name, domain, slogan, primary_color, secondary_color,
+                        api_url: `http://127.0.0.1:8001`
+                    })
+                });
+
+                if (!resp.ok) {
+                    const error = await resp.json().catch(() => ({ message: "Error al registrar" }));
+                    throw new Error(error.message || "Error al registrar la escuela en Supabase");
+                }
+
+                alertEl.textContent = "¡Escuela registrada con éxito en Supabase!";
+                alertEl.className = "alert alert-success";
+                alertEl.style.display = "block";
+
+                document.getElementById("register-school-form").reset();
+                setTimeout(() => {
+                    switchView('schools-view');
+                }, 1500);
+
+            } catch (err) {
+                alertEl.textContent = err.message;
+                alertEl.className = "alert alert-error";
+                alertEl.style.display = "block";
+            }
+        });
+    </script>
+</body>
+</html>

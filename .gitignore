@@ -1,0 +1,60 @@
+# Bases de datos SQLite
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Archivos de entorno y credenciales
+.env
+*.env
+secrets.yml
+
+# Pycache y temporales de Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Extensiones de archivos grandes
+*.apk
+*.zip
+*.tar.gz
+*.rar
+*.exe
+*.msi
+
+# Carpetas de builds e instaladores
+builds/
+para_hostinger/
+archive/
+
+# Flutter / Dart (mi_tecnica)
+mi_tecnica/.dart_tool/
+mi_tecnica/build/
+mi_tecnica/.packages
+mi_tecnica/.pub-cache/
+mi_tecnica/.pub/
+
+# Node.js (frontend / react)
+node_modules/
+.npm/
+dist/
+build/
+
+# IDEs
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# Docker volumes locales
+postgres_data/
+registry_data/
+backend_data/

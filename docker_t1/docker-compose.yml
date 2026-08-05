@@ -1,0 +1,76 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: sigen-postgres
+    environment:
+      - POSTGRES_USER=sigen
+      - POSTGRES_PASSWORD=sigen_pass
+    ports:
+      - "5432:5432" # Expone el puerto por si quieres conectar DBeaver o pgAdmin
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sigen"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  registry:
+    build: ../central-registry
+    container_name: sigen-registry
+    ports:
+      - "8100:8100"
+    environment:
+      - REGISTRY_DATABASE_URL=postgresql://sigen:sigen_pass@postgres:5432/sigen_registry
+    volumes:
+      - registry_data:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    
+  # Colegio Principal: E.E.S.T N1 NUESTRA SEÑORA DEL VALLE MUÑIZ
+  school_1_backend:
+    build: ../platform/backend
+    container_name: sigen-school1-backend
+    ports:
+      - "8001:8001"
+    environment:
+      - SCHOOL_CONFIG_PATH=/config/school.default.yml
+      - DATABASE_URL=postgresql://sigen:sigen_pass@postgres:5432/sigen_school_1
+    volumes:
+      - backend_data:/app
+      - ../config:/config
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Plantilla para agregar mas colegios (Colegio 2, 3, etc.)
+  # Para activar otro colegio:
+  # 1. Crea un nuevo archivo de configuracion (ej: config/schools/colegio2.yml)
+  # 2. Descomenta las siguientes lineas, ajusta los puertos y la DB
+  # school_2_backend:
+  #   build: ../platform/backend
+  #   container_name: sigen-school2-backend
+  #   ports:
+  #     - "8002:8001"
+  #   environment:
+  #     - SCHOOL_CONFIG_PATH=/config/schools/colegio2.yml
+  #     - DATABASE_URL=postgresql://sigen:sigen_pass@postgres:5432/sigen_school_2
+  #   volumes:
+  #     - backend_data:/app
+  #     - ../config:/config
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+
+volumes:
+  postgres_data:
+  registry_data:
+  backend_data:

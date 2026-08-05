@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel del Profesor - Mi Técnica</title>
+    <link rel="icon" type="image/png" href="favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script>
+    if (!window.protegerAccesoDashboard) {
+        document.documentElement.innerHTML = '<div style="background:#06090e; color:#ef4444; height:100vh; display:flex; align-items:center; justify-content:center; font-family:sans-serif; font-size:1.4rem; font-weight:bold;">🔒 ERROR DE SEGURIDAD - CARGA FALLIDA</div>';
+        window.location.replace("index.html");
+    } else {
+        window.protegerAccesoDashboard('profesor');
+    }
+</script>
+</head>
+<body>
+
+    <!-- MENÚ LATERAL DRAWER -->
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<aside class="sidebar-drawer" id="sidebarDrawer"></aside>
+
+<header class="main-header">
+    <div class="header-left-group">
+        <button class="hamburger-btn" id="hamburgerBtn">☰</button>
+    </div>
+    <div class="title-header">Panel del Profesor</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="dash-switcher">
+                <button class="btn btn-secondary" onclick="toggleDashDropdown(event)" style="padding: 8px 16px; font-size: 0.85rem;">
+                    🎛️ Cambiar Panel ▼
+                </button>
+                <div id="dashDropdown" class="dash-dropdown"></div>
+            </div>
+            <button onclick="logout()" class="btn btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <h2 class="section-title">Gestión Docente y Solicitudes de Pañol</h2>
+
+        <!-- TABS PROFESOR -->
+        <div class="campus-tabs">
+            <button class="tab-btn active" onclick="switchProfesorTab('tab-tareas', this)">📝 Crear Tarea</button>
+            <button class="tab-btn" onclick="switchProfesorTab('tab-entregas', this)">📥 Entregas de Alumnos</button>
+            <button class="tab-btn" onclick="switchProfesorTab('tab-herramientas', this)">🔧 Solicitud de Pañol</button>
+        </div>
+
+        <!-- TAB 1: CREAR TAREA -->
+        <section id="tab-tareas" class="tab-content active">
+            <div class="form-card">
+                <h3>Crear Nueva Tarea o Trabajo Práctico</h3>
+                <form id="formCrearTarea" onsubmit="crearTareaDocente(event)">
+                    <div class="form-group">
+                        <label>Asignatura / Materia</label>
+                        <select id="materiaSelect" required>
+                            <option value="">Cargando materias...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Título de la Tarea</label>
+                        <input type="text" id="tareaTitulo" placeholder="Ej: TP N° 2 - Circuitos Eléctricos" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Descripción / Consigna</label>
+                        <textarea id="tareaDescripcion" rows="4" placeholder="Escriba las instrucciones para los alumnos..." required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Fecha y Hora Límite de Entrega</label>
+                        <input type="datetime-local" id="tareaFechaLimite" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">📤 Publicar Tarea para Alumnos</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 2: ENTREGAS DE ALUMNOS -->
+        <section id="tab-entregas" class="tab-content">
+            <div class="admin-section">
+                <h3>Revisar Entregas de Alumnos</h3>
+                <div class="form-inline" style="margin-bottom: 20px;">
+                    <div style="flex:1; min-width: 250px;">
+                        <label style="display:block; margin-bottom: 6px; font-weight:600; color:var(--text-muted);">Seleccionar Tarea</label>
+                        <select id="selectTareaParaEntregas" onchange="cargarEntregasDeTarea()">
+                            <option value="">Seleccione una tarea...</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-secondary" onclick="cargarEntregasDeTarea()" style="align-self: flex-end;">🔍 Ver Entregas</button>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Alumno</th>
+                                <th>Fecha Entrega</th>
+                                <th>Estado</th>
+                                <th>Archivo / Adjunto</th>
+                                <th>Calificación / Feedback</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaEntregasDocente">
+                            <tr>
+                                <td colspan="5" style="text-align:center; color: var(--text-muted);">Seleccione una tarea para visualizar entregas.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: SOLICITUD DE PAÑOL Y HERRAMIENTAS -->
+        <section id="tab-herramientas" class="tab-content">
+            <div class="flex-container">
+                <div class="form-card">
+                    <h3>Solicitar Herramientas al Pañol</h3>
+                    <div class="form-group">
+                        <label>Categoría de Herramienta</label>
+                        <select id="categoria"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Cantidad Requerida</label>
+                        <input type="number" id="cantidad" min="1" value="1">
+                    </div>
+                    <button onclick="pedirHerramientas()" class="btn btn-primary" style="width:100%;">🔧 Reservar Herramientas</button>
+                    <p id="mensaje" style="margin-top: 10px; font-weight: bold;"></p>
+                </div>
+
+                <div class="form-card">
+                    <h3>Mis Pedidos Activos</h3>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID Pedido</th>
+                                    <th>Estado</th>
+                                    <th>Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-pedidos"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-section">
+                <h3>Herramientas Actualmente Retiradas</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Herramienta</th>
+                                <th>Categoría</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-activos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section">
+                <h4>SIGEN - Panel del Profesor</h4>
+                <p>Gestión académica, publicación de tareas y solicitud de herramientas.</p>
+            </div>
+            <div class="footer-section">
+                <h4>Enlaces</h4>
+                <ul>
+                    <li><a href="index.html">Inicio</a></li>
+                    <li><a href="dashboard_preceptor.html">Preceptoría</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>© 2026 SIGEN | Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        if (window.protegerAccesoDashboard) { window.protegerAccesoDashboard('profesor'); } else { window.location.replace('index.html'); }
+        const API = localStorage.getItem("SIGEN_API_BASE") || "http://127.0.0.1:8001";
+        let categoryStock = {};
+        let categoriesMap = {};
+        let lastOrderStates = {};
+
+        function logout() {
+            localStorage.clear();
+            sessionStorage.clear();
+            window.location.href = "index.html";
+        }
+
+        function switchProfesorTab(tabId, btn) {
+            document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+            document.querySelectorAll(".tab-btn").forEach(el => el.classList.remove("active"));
+            document.getElementById(tabId).classList.add("active");
+            btn.classList.add("active");
+        }
+
+        async function cargarMateriasDocente() {
+            try {
+                const materias = await apiFetch("/materias");
+                const select = document.getElementById("materiaSelect");
+                select.innerHTML = '<option value="">Seleccionar Materia</option>';
+                materias.forEach(m => {
+                    select.innerHTML += `<option value="${m.id}">${m.nombre}</option>`;
+                });
+            } catch(e) {
+                const select = document.getElementById("materiaSelect");
+                select.innerHTML = `
+                    <option value="1">Taller de Electrónica</option>
+                    <option value="2">Sistemas Digitales</option>
+                    <option value="3">Electrotecnia</option>
+                `;
+            }
+        }
+
+        async function crearTareaDocente(e) {
+            e.preventDefault();
+            const materia_id = parseInt(document.getElementById("materiaSelect").value);
+            const titulo = document.getElementById("tareaTitulo").value;
+            const descripcion = document.getElementById("tareaDescripcion").value;
+            const fecha_limite = document.getElementById("tareaFechaLimite").value;
+
+            if (!materia_id || !titulo || !descripcion) {
+                alert("Por favor complete los campos requeridos.");
+                return;
+            }
+
+            try {
+                await apiFetch("/campus/tareas", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        materia_id,
+                        titulo,
+                        descripcion,
+                        fecha_limite: fecha_limite ? new Date(fecha_limite).toISOString() : null,
+                        archivo_id: null
+                    })
+                });
+
+                alert("✅ Tarea publicada correctamente para los alumnos.");
+                document.getElementById("formCrearTarea").reset();
+                cargarTareasPublicadas();
+            } catch(err) {
+                alert("Error al publicar tarea: " + err.message);
+            }
+        }
+
+        async function cargarTareasPublicadas() {
+            try {
+                const tareas = await apiFetch("/campus/tareas");
+                const select = document.getElementById("selectTareaParaEntregas");
+                select.innerHTML = '<option value="">Seleccione una tarea...</option>';
+                tareas.forEach(t => {
+                    select.innerHTML += `<option value="${t.id}">${t.titulo} (${t.materia_nombre || 'Materia'})</option>`;
+                });
+            } catch(e) {}
+        }
+
+        async function cargarEntregasDeTarea() {
+            const tareaId = document.getElementById("selectTareaParaEntregas").value;
+            const tbody = document.getElementById("tablaEntregasDocente");
+
+            if (!tareaId) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Seleccione una tarea.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Cargando entregas...</td></tr>';
+
+            try {
+                const entregas = await apiFetch(`/campus/entregas/tarea/${tareaId}`);
+                if (!entregas || entregas.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">No hay entregas registradas para esta tarea aún.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = "";
+                entregas.forEach(e => {
+                    const tr = document.createElement("tr");
+                    const downloadBtn = e.archivo_id ? `<a href="${API}/archivos/descargar/${e.archivo_id}" target="_blank" class="btn btn-primary" style="padding:4px 10px; font-size:0.8rem;">📥 Ver Archivo</a>` : 'Sin adjunto';
+                    tr.innerHTML = `
+                        <td style="font-weight:600; color:#fff;">${e.alumno_nombre || 'Alumno'}</td>
+                        <td>${new Date(e.fecha_entrega).toLocaleString()}</td>
+                        <td><span class="badge ${e.calificado ? 'badge-presente' : 'badge-tarde'}">${e.calificado ? 'Calificado' : 'Pendiente'}</span></td>
+                        <td>${downloadBtn}</td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                <input type="number" id="nota_${e.id}" placeholder="Nota" min="1" max="10" value="${e.nota || ''}" style="width:70px; padding:4px;">
+                                <button class="btn btn-primary" onclick="calificarEntrega(${e.id})" style="padding:4px 10px; font-size:0.8rem;">Guardar</button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch(err) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Sin entregas o error de conexión.</td></tr>';
+            }
+        }
+
+        async function pedirHerramientas() {
+            const categoriaId = document.getElementById("categoria").value;
+            const cantidad = parseInt(document.getElementById("cantidad").value);
+            const msg = document.getElementById("mensaje");
+
+            if (!categoriaId || cantidad <= 0) {
+                alert("Seleccione una categoría y cantidad válida.");
+                return;
+            }
+
+            try {
+                await apiFetch("/loans/", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        item_id: parseInt(categoriaId),
+                        tipo_item: "herramienta",
+                        fecha_retiro: new Date().toISOString()
+                    })
+                });
+
+                msg.textContent = "✅ Solicitud de pañol registrada con éxito.";
+                msg.style.color = "var(--success)";
+                cargarMisPedidos();
+            } catch(err) {
+                msg.textContent = "Error al solicitar: " + err.message;
+                msg.style.color = "var(--error)";
+            }
+        }
+
+        async function cargarCategoriasPañol() {
+            try {
+                const categories = await apiFetch("/categories");
+                const select = document.getElementById("categoria");
+                select.innerHTML = "";
+                categories.forEach(c => {
+                    select.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+                });
+            } catch(e) {}
+        }
+
+        async function cargarMisPedidos() {
+            try {
+                const orders = await apiFetch("/orders/my-orders");
+                const tbody = document.getElementById("tabla-pedidos");
+                tbody.innerHTML = "";
+                orders.forEach(o => {
+                    const tr = document.createElement("tr");
+                    tr.innerHTML = `
+                        <td>#${o.id}</td>
+                        <td><span class="badge ${o.status === 'entregado' ? 'badge-presente' : 'badge-tarde'}">${o.status}</span></td>
+                        <td>${o.detalle || 'Herramientas de Taller'}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch(e) {}
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const hamburgerBtn = document.getElementById("hamburgerBtn");
+            const sidebarDrawer = document.getElementById("sidebarDrawer");
+            const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+            const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+
+            if (hamburgerBtn && sidebarDrawer && sidebarBackdrop) {
+                hamburgerBtn.addEventListener("click", () => {
+                    sidebarDrawer.classList.add("open");
+                    sidebarBackdrop.classList.add("open");
+                });
+                const closeSidebar = () => {
+                    sidebarDrawer.classList.remove("open");
+                    sidebarBackdrop.classList.remove("open");
+                };
+                if (sidebarCloseBtn) sidebarCloseBtn.addEventListener("click", closeSidebar);
+                sidebarBackdrop.addEventListener("click", closeSidebar);
+            }
+
+            cargarMateriasDocente();
+            cargarTareasPublicadas();
+            cargarCategoriasPañol();
+            cargarMisPedidos();
+        });
+    </script>
+</body>
+</html>
