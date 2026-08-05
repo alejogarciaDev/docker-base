@@ -4,7 +4,7 @@ import urllib.error
 import logging
 
 SUPABASE_URL = "https://ajqcibpkafteyckevkbu.supabase.co"
-SUPABASE_KEY = "sb_publishable_pd_GawxP4O9WZzdYWGINwA_YVbXlW4Z"
+SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFqcWNpYnBrYWZ0ZXlja2V2a2J1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MTcwOTUyOCwiZXhwIjoyMDk3Mjg1NTI4fQ.eJpUsudaoJwRADKHSKpoV1G2-qNt9HzLpHSA-W8OnHo"
 
 logger = logging.getLogger("supabase_sync")
 
