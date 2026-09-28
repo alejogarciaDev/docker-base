@@ -28,9 +28,9 @@ def _send_request(url: str, method: str, data: dict = None) -> dict:
         logger.error(f"Supabase request failed: {e}")
         raise e
 
-def create_supabase_user(email: str, password: str, name: str = None, school_id: int = 1, role: str = "alumno") -> str:
+def create_supabase_user(email: str, password: str, name: str = None, school_id: int = 1, role: str = "alumno", dni: str = None) -> str:
     """
-    Creates a user in Supabase Auth and inserts their profile in Supabase DB.
+    Creates a user in Supabase Auth and inserts their profile in perfiles_escuela_{school_id} or alumnos.
     Returns the Supabase Auth UUID.
     """
     auth_url = f"{SUPABASE_URL}/auth/v1/admin/users"
@@ -62,30 +62,42 @@ def create_supabase_user(email: str, password: str, name: str = None, school_id:
     if not supabase_uid:
         raise Exception("No se pudo obtener el UUID del usuario en Supabase Auth")
 
-    # 2. Insert or update profile in Supabase DB
-    profile_url = f"{SUPABASE_URL}/rest/v1/profiles"
-    profile_data = {
-        "id": supabase_uid,
-        "school_id": school_id,
-        "role": role
-    }
-    if name:
-        profile_data["name"] = name
-        
+    # 2. Insert or update profile in perfiles_escuela_{school_id} (or alumnos)
+    import urllib.parse
+    role_clean = (role or "alumno").lower().strip()
+    if role_clean == "alumno":
+        target_table = "alumnos"
+        profile_data = {
+            "nombre_completo": name or email.split("@")[0],
+            "correo_electronico": email,
+            "contrasena": password,
+            "escuela_id": school_id,
+            "dni": dni or ""
+        }
+        filter_query = f"correo_electronico=eq.{urllib.parse.quote(email)}"
+    else:
+        target_table = f"perfiles_escuela_{school_id}"
+        profile_data = {
+            "nombre_completo": name or email.split("@")[0],
+            "correo_electronico": email,
+            "contrasena": password,
+            "rol": role,
+            "dni": dni or ""
+        }
+        filter_query = f"correo_electronico=eq.{urllib.parse.quote(email)}"
+
+    profile_url = f"{SUPABASE_URL}/rest/v1/{target_table}"
     try:
         _send_request(profile_url, "POST", profile_data)
     except Exception as e:
         if "already exists" in str(e) or "409" in str(e):
-            logger.info("Profile already exists in Supabase, updating instead...")
+            logger.info(f"Record already exists in Supabase {target_table}, updating instead...")
             try:
-                # Patch profile
-                _send_request(f"{profile_url}?id=eq.{supabase_uid}", "PATCH", profile_data)
+                _send_request(f"{profile_url}?{filter_query}", "PATCH", profile_data)
             except Exception as patch_err:
-                logger.error(f"Failed to patch existing profile: {patch_err}")
-                raise patch_err
+                logger.error(f"Failed to patch existing profile in {target_table}: {patch_err}")
         else:
-            logger.error(f"Error al crear perfil en Supabase: {e}")
-            raise e
+            logger.error(f"Error al crear perfil en Supabase ({target_table}): {e}")
 
     return supabase_uid
 

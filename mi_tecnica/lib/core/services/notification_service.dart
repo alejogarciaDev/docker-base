@@ -52,7 +52,7 @@ class NotificationService {
     _token = token;
     _timer?.cancel();
     _pollNotifications();
-    _timer = Timer.periodic(const Duration(seconds: 30), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
       _pollNotifications();
     });
   }
@@ -65,17 +65,21 @@ class NotificationService {
   Future<void> _pollNotifications() async {
     if (_apiUrl == null || _token == null) return;
     try {
-      final notifications = await ApiClient.getSchoolData(_apiUrl!, '/notifications/', _token!);
+      final prefs = await SharedPreferences.getInstance();
+      final latestToken = prefs.getString('school_token') ?? _token!;
+      _token = latestToken;
+
+      final notifications = await ApiClient.getSchoolData(_apiUrl!, '/notifications', _token!);
       bool hasNew = false;
       
       for (final notif in notifications) {
-        final id = notif['id'] as int;
-        final read = notif['read'] as bool;
-        if (!read && !_notifiedIds.contains(id)) {
+        final id = notif['id'] is int ? notif['id'] as int : int.parse(notif['id'].toString());
+        final isRead = (notif['read'] == true || notif['is_read'] == true);
+        if (!isRead && !_notifiedIds.contains(id)) {
           await showLocalNotification(
             id,
             notif['title'] ?? 'Nueva Notificación',
-            notif['message'] ?? '',
+            notif['message'] ?? notif['content'] ?? '',
           );
           _notifiedIds.add(id);
           hasNew = true;
@@ -83,13 +87,20 @@ class NotificationService {
       }
 
       if (hasNew) {
-        final prefs = await SharedPreferences.getInstance();
         await prefs.setStringList('notified_ids', _notifiedIds.map((e) => e.toString()).toList());
         if (onNewNotification != null) {
           onNewNotification!();
         }
       }
     } catch (e) {
+      final errStr = e.toString();
+      if (errStr.contains('401') || errStr.contains('expirado')) {
+        final prefs = await SharedPreferences.getInstance();
+        final refreshedToken = prefs.getString('school_token');
+        if (refreshedToken != null && refreshedToken != _token) {
+          _token = refreshedToken;
+        }
+      }
       debugPrint('Error polling notifications: $e');
     }
   }

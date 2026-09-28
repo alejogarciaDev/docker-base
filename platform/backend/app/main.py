@@ -14,7 +14,7 @@ from app.modules.drive.routes import router as drive_router
 
 cfg = get_school_config()
 
-app = FastAPI(title=f"SIGEN - {cfg.name}", description="Sistema de Gestión Educativa Multi-escuela", version="1.0.0-beta")
+app = FastAPI(title=f"SIGEN - {cfg.name}", description="Sistema de Gestión Educativa Multi-escuela", version="1.0.0-beta", redirect_slashes=False)
 
 cors_origins_env = os.getenv("CORS_ALLOWED_ORIGINS", "")
 if cors_origins_env:
@@ -32,6 +32,11 @@ app.add_middleware(
 
 from app.modules.academico.cursos.routes import router as cursos_router
 from app.modules.academico.asistencias.routes import router as asistencias_router
+from app.modules.academico.calificaciones.routes import router as calificaciones_router
+from app.modules.academico.horarios.routes import router as horarios_router
+from app.modules.academico.boletines.routes import router as boletines_router
+from app.modules.whatsapp.routes import router as whatsapp_router
+from app.modules.notifications.routes import router as notif_router
 
 app.include_router(auth_router)
 app.include_router(users_router)
@@ -41,6 +46,14 @@ app.include_router(school_router)
 app.include_router(drive_router)
 app.include_router(cursos_router)
 app.include_router(asistencias_router)
+app.include_router(calificaciones_router)
+app.include_router(horarios_router)
+app.include_router(boletines_router)
+app.include_router(whatsapp_router)
+app.include_router(notif_router)
+
+from app.modules.secretaria.routes import router as secretaria_router
+app.include_router(secretaria_router)
 
 # Olimpiadas - importar DESPUÉS de core.models para que User/Role estén registrados
 from app.modules.olimpiadas.router import router as olimpiadas_router
@@ -65,9 +78,6 @@ if cfg.modules.get("campus"):
     from app.modules.campus.routes import router as campus_router
     app.include_router(campus_router)
 
-if cfg.modules.get("notificaciones"):
-    from app.modules.notifications.routes import router as notif_router
-    app.include_router(notif_router)
 
 if cfg.modules.get("archivos") or cfg.modules.get("alumnos"):
     from app.modules.academico.archivos.routes import router as archivos_router
@@ -87,6 +97,20 @@ plugin_loader.load_active_plugins(app)
 
 # Crear tablas en la base de datos (Core + Plugins cargados)
 Base.metadata.create_all(bind=engine)
+
+@app.on_event("startup")
+def startup_db_checks():
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS school_id INTEGER;"))
+            conn.commit()
+        except Exception:
+            try:
+                conn.execute(text("ALTER TABLE whatsapp_logs ADD COLUMN school_id INTEGER;"))
+                conn.commit()
+            except Exception:
+                pass
 
 @app.get("/health")
 def health():

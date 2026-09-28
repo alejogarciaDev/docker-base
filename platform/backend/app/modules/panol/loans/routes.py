@@ -18,6 +18,7 @@ class LoanCreate(BaseModel):
 
 class ReturnRequest(BaseModel):
     description_return: Optional[str] = None
+    quantity_returned: Optional[int] = None
 
 @router.get("/")
 def list_loans(status: Optional[str] = None, user_id: Optional[int] = None, db: Session = Depends(get_db)):
@@ -139,15 +140,45 @@ def return_loan(loan_id: int, data: Optional[ReturnRequest] = None, db: Session 
     if loan.status != "active":
         raise HTTPException(status_code=400, detail="El préstamo ya fue devuelto")
         
-    desc_return = data.description_return if data else None
+    desc_return = data.description_return if data and data.description_return else None
     
-    loan.status = "returned"
-    loan.returned_at = datetime.utcnow()
-    loan.description_return = desc_return
+    qty_returned = loan.quantity
+    if data and data.quantity_returned is not None:
+        qty_returned = max(0, min(data.quantity_returned, loan.quantity))
     
     tool = db.query(Tool).filter(Tool.id == loan.tool_id).first()
-    if tool:
-        tool.stock += loan.quantity
+    if tool and qty_returned > 0:
+        tool.stock += qty_returned
+
+    if qty_returned >= loan.quantity:
+        loan.status = "returned"
+        loan.returned_at = datetime.utcnow()
+    else:
+        loan.quantity -= qty_returned
+        if loan.quantity <= 0:
+            loan.status = "returned"
+            loan.returned_at = datetime.utcnow()
+
+    if desc_return:
+        loan.description_return = desc_return
+
+    try:
+        from app.modules.notifications.models import Notification
+        tool_name = tool.name if tool else "herramienta"
+        db.add(Notification(
+            user_id=loan.user_id,
+            title="Devolución Confirmada",
+            message=f"Se ha registrado la devolución de {qty_returned} unidad(es) de '{tool_name}'. ¡Muchas gracias!",
+            type="success"
+        ))
+    except Exception:
+        pass
         
     db.commit()
-    return loan
+    return {
+        "id": loan.id,
+        "status": loan.status,
+        "quantity": loan.quantity,
+        "quantity_returned": qty_returned,
+        "description_return": loan.description_return
+    }

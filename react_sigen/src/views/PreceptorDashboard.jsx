@@ -111,27 +111,76 @@ export default function PreceptorDashboard() {
         }
     };
 
+    const syncPendingOfflineAttendance = async () => {
+        try {
+            const rawQueue = localStorage.getItem("pending_offline_attendance");
+            if (!rawQueue) return;
+            const queue = JSON.parse(rawQueue);
+            if (!Array.isArray(queue) || queue.length === 0) return;
+
+            let remaining = [];
+            let synced = 0;
+
+            for (const item of queue) {
+                try {
+                    await apiFetch("/asistencias/lote", {
+                        method: "POST",
+                        body: JSON.stringify(item.payload)
+                    });
+                    synced++;
+                } catch (_) {
+                    remaining.push(item);
+                }
+            }
+
+            localStorage.setItem("pending_offline_attendance", JSON.stringify(remaining));
+            if (synced > 0) {
+                setMsg({ text: `✓ ¡Sincronizado! Se enviaron ${synced} registros de asistencia tomados offline.`, type: "success" });
+            }
+        } catch (e) {
+            console.error("Error al sincronizar asistencia offline:", e);
+        }
+    };
+
+    useEffect(() => {
+        syncPendingOfflineAttendance();
+        const handleOnline = () => syncPendingOfflineAttendance();
+        window.addEventListener("online", handleOnline);
+        return () => window.removeEventListener("online", handleOnline);
+    }, []);
+
     const handleTakeAttendance = async (e) => {
         e.preventDefault();
         setMsg({ text: "Registrando asistencia...", type: "info" });
+        const todayStr = new Date().toISOString().split("T")[0];
+        const items = alumnos.map(a => ({
+            alumno_id: a.id,
+            estado: attendanceStates[a.id] || "Presente"
+        }));
+        const payload = {
+            fecha: todayStr,
+            turno: "Mañana",
+            items: items
+        };
+
         try {
-            const todayStr = new Date().toISOString().split("T")[0];
-            const promises = alumnos.map(a => 
-                apiFetch("/asistencias/", {
-                    method: "POST",
-                    body: JSON.stringify({
-                        alumno_id: a.id,
-                        fecha: todayStr,
-                        estado: attendanceStates[a.id] || "Presente",
-                        observaciones: ""
-                    })
-                })
-            );
-            await Promise.all(promises);
+            await apiFetch("/asistencias/lote", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
             setMsg({ text: "✓ Asistencias del día registradas con éxito.", type: "success" });
             loadCursoAttendanceCalendar();
         } catch (err) {
-            setMsg({ text: "❌ " + err.message, type: "error" });
+            // Guardar offline en localStorage
+            const rawQueue = localStorage.getItem("pending_offline_attendance") || "[]";
+            const queue = JSON.parse(rawQueue);
+            queue.push({
+                curso: selectedCurso,
+                date: todayStr,
+                payload: payload
+            });
+            localStorage.setItem("pending_offline_attendance", JSON.stringify(queue));
+            setMsg({ text: "📱 Guardado OFFLINE. La asistencia se subirá automáticamente cuando el dispositivo recupere conexión a internet.", type: "info" });
         }
     };
 

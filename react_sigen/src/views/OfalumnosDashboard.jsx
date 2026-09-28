@@ -9,24 +9,47 @@ export default function OfalumnosDashboard() {
     
     // Core records states
     const [alumnos, setAlumnos] = useState([]);
+    const [cursosList, setCursosList] = useState([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedCursoFilter, setSelectedCursoFilter] = useState("");
+    const [selectedEstadoFilter, setSelectedEstadoFilter] = useState("Todos");
+    const [sortBy, setSortBy] = useState("nombre");
+
     const [selectedAlumno, setSelectedAlumno] = useState(null);
     const [alumnoFiles, setAlumnoFiles] = useState([]);
+    const [previewFile, setPreviewFile] = useState(null);
 
-    // Forms: Inscribe/Create Student
+    // Forms: Inscribe/Create Student (Extended Fields)
     const [newNombre, setNewNombre] = useState("");
     const [newApellido, setNewApellido] = useState("");
     const [newDni, setNewDni] = useState("");
     const [newLegajo, setNewLegajo] = useState("");
     const [newFolio, setNewFolio] = useState("");
+    const [newCurso, setNewCurso] = useState("");
+    const [newTurno, setNewTurno] = useState("Mañana");
+    const [newGrupoTaller, setNewGrupoTaller] = useState("");
+    const [newEmail, setNewEmail] = useState("");
+    const [newTelefono, setNewTelefono] = useState("");
+    const [newDireccion, setNewDireccion] = useState("");
+    const [newFechaNac, setNewFechaNac] = useState("");
+    const [newEstado, setNewEstado] = useState("Activo");
+    const [newObservaciones, setNewObservaciones] = useState("");
 
-    // Forms: Edit Selected Student
+    // Forms: Edit Selected Student (Extended Fields)
     const [editNombre, setEditNombre] = useState("");
     const [editApellido, setEditApellido] = useState("");
     const [editDni, setEditDni] = useState("");
     const [editLegajo, setEditLegajo] = useState("");
     const [editFolio, setEditFolio] = useState("");
+    const [editCurso, setEditCurso] = useState("");
+    const [editTurno, setEditTurno] = useState("Mañana");
+    const [editGrupoTaller, setEditGrupoTaller] = useState("");
+    const [editEmail, setEditEmail] = useState("");
+    const [editTelefono, setEditTelefono] = useState("");
+    const [editDireccion, setEditDireccion] = useState("");
+    const [editFechaNac, setEditFechaNac] = useState("");
+    const [editEstado, setEditEstado] = useState("Activo");
+    const [editObservaciones, setEditObservaciones] = useState("");
 
     // Forms: Upload File for Selected Student
     const [uploadFile, setUploadFile] = useState(null);
@@ -49,7 +72,13 @@ export default function OfalumnosDashboard() {
             const al = await apiFetch("/alumnos/");
             setAlumnos(al);
             
-            // Cargar archivos generales (tab 2)
+            try {
+                const crs = await apiFetch("/cursos/");
+                setCursosList(crs);
+            } catch (e) {
+                console.warn("No se pudieron cargar los cursos:", e);
+            }
+
             try {
                 const ar = await apiFetch("/oficina/archivos");
                 setGeneralArchivos(ar);
@@ -78,6 +107,15 @@ export default function OfalumnosDashboard() {
         setEditDni(alumno.dni || "");
         setEditLegajo(alumno.legajo || "");
         setEditFolio(alumno.folio || "");
+        setEditCurso(alumno.curso_nombre || alumno.curso || "");
+        setEditTurno(alumno.turno || "Mañana");
+        setEditGrupoTaller(alumno.grupo_taller || "");
+        setEditEmail(alumno.email || alumno.correo_electronico || "");
+        setEditTelefono(alumno.telefono || "");
+        setEditDireccion(alumno.direccion || "");
+        setEditFechaNac(alumno.fecha_nacimiento || "");
+        setEditEstado(alumno.estado || "Activo");
+        setEditObservaciones(alumno.observaciones || "");
         loadAlumnoFiles(alumno.id);
     };
 
@@ -93,7 +131,16 @@ export default function OfalumnosDashboard() {
                     apellido: newApellido,
                     dni: newDni,
                     legajo: newLegajo,
-                    folio: newFolio
+                    folio: newFolio,
+                    curso: newCurso,
+                    turno: newTurno,
+                    grupo_taller: newGrupoTaller,
+                    email: newEmail,
+                    telefono: newTelefono,
+                    direccion: newDireccion,
+                    fecha_nacimiento: newFechaNac,
+                    estado: newEstado,
+                    observaciones: newObservaciones
                 })
             });
             setMsg({ text: "✓ Alumno registrado e inscrito con éxito.", type: "success" });
@@ -102,6 +149,13 @@ export default function OfalumnosDashboard() {
             setNewDni("");
             setNewLegajo("");
             setNewFolio("");
+            setNewCurso("");
+            setNewGrupoTaller("");
+            setNewEmail("");
+            setNewTelefono("");
+            setNewDireccion("");
+            setNewFechaNac("");
+            setNewObservaciones("");
             loadData();
         } catch (err) {
             setMsg({ text: "❌ " + err.message, type: "error" });
@@ -124,7 +178,16 @@ export default function OfalumnosDashboard() {
                     apellido: editApellido,
                     dni: editDni,
                     legajo: editLegajo,
-                    folio: editFolio
+                    folio: editFolio,
+                    curso: editCurso,
+                    turno: editTurno,
+                    grupo_taller: editGrupoTaller,
+                    email: editEmail,
+                    telefono: editTelefono,
+                    direccion: editDireccion,
+                    fecha_nacimiento: editFechaNac,
+                    estado: editEstado,
+                    observaciones: editObservaciones
                 })
             });
             setMsg({ text: "✓ Expediente del alumno actualizado con éxito.", type: "success" });
@@ -148,7 +211,6 @@ export default function OfalumnosDashboard() {
             formData.append("file", uploadFile);
             formData.append("alumno_id", selectedAlumno.id.toString());
 
-            // Petición multipart/form-data
             const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || sessionStorage.getItem("auth_token") || sessionStorage.getItem("token");
             const res = await fetch("https://api-pruebas.mitecnica.ar/archivos/upload", {
                 method: "POST",
@@ -206,14 +268,38 @@ export default function OfalumnosDashboard() {
         }
     };
 
-    const availableCursos = [...new Set(alumnos.map(a => a.curso_nombre || a.curso).filter(Boolean))];
+    const handlePrintDocument = (fileUrl) => {
+        const printWin = window.open(fileUrl, "_blank");
+        if (printWin) {
+            printWin.focus();
+            setTimeout(() => {
+                try {
+                    printWin.print();
+                } catch (_) {}
+            }, 1000);
+        }
+    };
+
+    const availableCursos = [...new Set([
+        ...cursosList.map(c => c.nombre),
+        ...alumnos.map(a => a.curso_nombre || a.curso).filter(Boolean)
+    ])];
 
     const filteredAlumnos = alumnos.filter(a => {
-        const full = `${a.nombre} ${a.apellido} ${a.dni} ${a.legajo || ""}`.toLowerCase();
-        const matchesSearch = full.includes(searchQuery.toLowerCase());
+        const searchStr = `${a.nombre || ""} ${a.apellido || ""} ${a.dni || ""} ${a.legajo || ""} ${a.email || ""} ${a.folio || ""}`.toLowerCase();
+        const matchesSearch = searchStr.includes(searchQuery.toLowerCase());
+
         const cursoVal = a.curso_nombre || a.curso || "";
         const matchesCurso = !selectedCursoFilter || cursoVal === selectedCursoFilter;
-        return matchesSearch && matchesCurso;
+
+        const estadoVal = a.estado || "Activo";
+        const matchesEstado = selectedEstadoFilter === "Todos" || estadoVal.toLowerCase() === selectedEstadoFilter.toLowerCase();
+
+        return matchesSearch && matchesCurso && matchesEstado;
+    }).sort((a, b) => {
+        if (sortBy === "dni") return (a.dni || "").localeCompare(b.dni || "");
+        if (sortBy === "legajo") return (a.legajo || "").localeCompare(b.legajo || "");
+        return (a.nombre || "").localeCompare(b.nombre || "");
     });
 
     return (
@@ -224,7 +310,7 @@ export default function OfalumnosDashboard() {
             <main className="container" style={{ flexGrow: 1, padding: "20px" }}>
                 <div className="campus-tabs" style={{ marginBottom: "20px" }}>
                     <button className={activeTab === "alumnos" ? "active" : ""} onClick={() => { setActiveTab("alumnos"); setSelectedAlumno(null); }}>
-                        🎓 Matrícula / Alumnos
+                        🎓 Matrícula / Alumnos ({alumnos.length})
                     </button>
                     <button className={activeTab === "archivos" ? "active" : ""} onClick={() => setActiveTab("archivos")}>
                         📄 Archivos y Resoluciones Generales
@@ -237,161 +323,371 @@ export default function OfalumnosDashboard() {
                     </div>
                 )}
 
-                {/* TAB 1: MATRÍCULA / BUSCADOR / EXPEDIENTE DE ALUMNO */}
+                {/* TAB 1: MATRÍCULA / BUSCADOR Y FILTROS / EXPEDIENTE DE ALUMNO */}
                 {activeTab === "alumnos" && (
                     <div className="info-card" style={{ padding: "25px", background: "var(--card-bg)" }}>
                         
-                        {/* VISTA 1.1: LISTADO Y REGISTRO GENERAL */}
+                        {/* VISTA 1.1: LISTADO CON FILTROS AVANZADOS TIPO MOBILE */}
                         {!selectedAlumno ? (
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "25px" }}>
-                                {/* Formulario Registrar Alumno */}
-                                <div className="form-card">
-                                    <h3>Inscribir Nuevo Alumno</h3>
-                                    <form onSubmit={handleCreateAlumno} style={{ marginTop: "15px" }}>
-                                        <div style={{ marginBottom: "12px" }}>
-                                            <label style={{ display: "block", marginBottom: "4px" }}>Nombre</label>
-                                            <input type="text" className="profile-input" value={newNombre} onChange={e => setNewNombre(e.target.value)} required />
-                                        </div>
-                                        <div style={{ marginBottom: "12px" }}>
-                                            <label style={{ display: "block", marginBottom: "4px" }}>Apellido</label>
-                                            <input type="text" className="profile-input" value={newApellido} onChange={e => setNewApellido(e.target.value)} required />
-                                        </div>
-                                        <div style={{ marginBottom: "12px" }}>
-                                            <label style={{ display: "block", marginBottom: "4px" }}>DNI</label>
-                                            <input type="text" className="profile-input" value={newDni} onChange={e => setNewDni(e.target.value)} required />
-                                        </div>
-                                        <div style={{ marginBottom: "12px" }}>
-                                            <label style={{ display: "block", marginBottom: "4px" }}>Legajo</label>
-                                            <input type="text" className="profile-input" value={newLegajo} onChange={e => setNewLegajo(e.target.value)} />
-                                        </div>
-                                        <div style={{ marginBottom: "20px" }}>
-                                            <label style={{ display: "block", marginBottom: "4px" }}>Folio</label>
-                                            <input type="text" className="profile-input" value={newFolio} onChange={e => setNewFolio(e.target.value)} />
-                                        </div>
-                                        <button type="submit" className="profile-btn-primary" style={{ width: "100%" }} disabled={loading}>
-                                            {loading ? "Registrando..." : "Registrar e Inscribir"}
-                                        </button>
-                                    </form>
-                                </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "25px" }}>
+                                
+                                {/* Buscador y Filtros Avanzados (Como en el Celular) */}
+                                <div className="form-card" style={{ order: 1 }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
+                                        <h3 style={{ margin: 0 }}>🔍 Buscador y Filtros de Matrícula</h3>
+                                        <span style={{ fontSize: "0.85rem", color: "var(--accent-color)", fontWeight: "bold" }}>
+                                            {filteredAlumnos.length} Alumnos
+                                        </span>
+                                    </div>
 
-                                {/* Buscador de Alumnos */}
-                                <div className="form-card">
-                                    <h3>Buscador y Ficheros Escolares</h3>
-                                    <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
+                                    {/* Campo de búsqueda principal */}
+                                    <div style={{ marginBottom: "15px" }}>
                                         <input 
                                             type="text" 
                                             className="profile-input" 
-                                            placeholder="🔍 Buscar por DNI, nombre o legajo..."
+                                            placeholder="🔎 Buscar por DNI, Nombre, Apellido, Legajo o Email..."
                                             value={searchQuery}
                                             onChange={e => setSearchQuery(e.target.value)}
-                                            style={{ flex: 2, marginBottom: 0 }}
+                                            style={{ width: "100%", fontSize: "0.95rem" }}
                                         />
-                                        <select
-                                            className="profile-input"
-                                            value={selectedCursoFilter}
-                                            onChange={e => setSelectedCursoFilter(e.target.value)}
-                                            style={{ flex: 1, minWidth: "140px" }}
-                                        >
-                                            <option value="">Todos los Cursos</option>
-                                            {availableCursos.map(c => (
-                                                <option key={c} value={c}>{c}</option>
-                                            ))}
-                                        </select>
+                                    </div>
+
+                                    {/* Filtros Secundarios: Curso, Estado y Orden */}
+                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "15px" }}>
+                                        <div>
+                                            <label style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginBottom: "4px" }}>Curso</label>
+                                            <select
+                                                className="profile-input"
+                                                value={selectedCursoFilter}
+                                                onChange={e => setSelectedCursoFilter(e.target.value)}
+                                                style={{ width: "100%", fontSize: "0.85rem" }}
+                                            >
+                                                <option value="">Todos los Cursos</option>
+                                                {availableCursos.map(c => (
+                                                    <option key={c} value={c}>{c}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginBottom: "4px" }}>Estado</label>
+                                            <select
+                                                className="profile-input"
+                                                value={selectedEstadoFilter}
+                                                onChange={e => setSelectedEstadoFilter(e.target.value)}
+                                                style={{ width: "100%", fontSize: "0.85rem" }}
+                                            >
+                                                <option value="Todos">Todos los Estados</option>
+                                                <option value="Activo">Activos / Regulares</option>
+                                                <option value="Egresado">Egresados</option>
+                                                <option value="Ingresante">Ingresantes</option>
+                                                <option value="Inactivo">Inactivos</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block", marginBottom: "4px" }}>Ordenar Por</label>
+                                            <select
+                                                className="profile-input"
+                                                value={sortBy}
+                                                onChange={e => setSortBy(e.target.value)}
+                                                style={{ width: "100%", fontSize: "0.85rem" }}
+                                            >
+                                                <option value="nombre">Nombre A-Z</option>
+                                                <option value="dni">DNI</option>
+                                                <option value="legajo">Legajo</option>
+                                            </select>
+                                        </div>
                                     </div>
                                     
-                                    <div style={{ maxHeight: "400px", overflowY: "auto", display: "grid", gap: "10px" }}>
+                                    {/* Lista de Alumnos */}
+                                    <div style={{ maxHeight: "450px", overflowY: "auto", display: "grid", gap: "10px" }}>
                                         {filteredAlumnos.length === 0 ? (
-                                            <p style={{ color: "var(--text-muted)", textAlign: "center" }}>No se encontraron alumnos.</p>
+                                            <div style={{ padding: "30px", textAlign: "center", color: "var(--text-muted)" }}>
+                                                <p>No se encontraron alumnos coincidentes con los filtros aplicados.</p>
+                                                {(searchQuery || selectedCursoFilter || selectedEstadoFilter !== "Todos") && (
+                                                    <button 
+                                                        className="btn btn-secondary"
+                                                        onClick={() => { setSearchQuery(""); setSelectedCursoFilter(""); setSelectedEstadoFilter("Todos"); }}
+                                                        style={{ marginTop: "10px", fontSize: "0.85rem" }}
+                                                    >
+                                                        Limpiar Filtros
+                                                    </button>
+                                                )}
+                                            </div>
                                         ) : (
                                             filteredAlumnos.map(a => (
                                                 <div 
                                                     key={a.id} 
                                                     onClick={() => handleSelectAlumno(a)}
-                                                    style={{ padding: "15px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", transition: "all 0.2s" }}
+                                                    style={{ 
+                                                        padding: "14px 16px", 
+                                                        background: "rgba(255,255,255,0.02)", 
+                                                        border: "1px solid rgba(255,255,255,0.06)", 
+                                                        borderRadius: "12px", 
+                                                        display: "flex", 
+                                                        justifyContent: "space-between", 
+                                                        alignItems: "center", 
+                                                        cursor: "pointer", 
+                                                        transition: "all 0.2s ease" 
+                                                    }}
                                                     className="folder-card"
                                                 >
                                                     <div>
-                                                        <h4 style={{ margin: 0, color: "#fff" }}>{a.nombre} {a.apellido}</h4>
-                                                        <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>DNI: {a.dni} | Legajo: {a.legajo || "Sin asignar"}</span>
+                                                        <h4 style={{ margin: 0, color: "#fff", fontSize: "1rem" }}>{a.nombre} {a.apellido}</h4>
+                                                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "4px", display: "flex", gap: "12px" }}>
+                                                            <span>🪪 DNI: <strong>{a.dni || "N/A"}</strong></span>
+                                                            <span>📁 Legajo: <strong>{a.legajo || "S/A"}</strong></span>
+                                                            {a.curso_nombre && <span>🏫 Curso: <strong>{a.curso_nombre}</strong></span>}
+                                                        </div>
                                                     </div>
-                                                    <span style={{ fontSize: "0.8rem", color: "var(--accent-color)" }}>Expediente ➔</span>
+                                                    <span style={{ fontSize: "0.85rem", color: "var(--accent-color)", fontWeight: "bold" }}>Ver Legajo ➔</span>
                                                 </div>
                                             ))
                                         )}
                                     </div>
                                 </div>
+
+                                {/* Formulario Registrar Nuevo Alumno con Campos Expandidos */}
+                                <div className="form-card" style={{ order: 2 }}>
+                                    <h3>➕ Inscribir Nuevo Alumno</h3>
+                                    <form onSubmit={handleCreateAlumno} style={{ marginTop: "15px" }}>
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Nombre</label>
+                                                <input type="text" className="profile-input" value={newNombre} onChange={e => setNewNombre(e.target.value)} required />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Apellido</label>
+                                                <input type="text" className="profile-input" value={newApellido} onChange={e => setNewApellido(e.target.value)} required />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>DNI</label>
+                                                <input type="text" className="profile-input" value={newDni} onChange={e => setNewDni(e.target.value)} required />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Legajo</label>
+                                                <input type="text" className="profile-input" value={newLegajo} onChange={e => setNewLegajo(e.target.value)} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Folio</label>
+                                                <input type="text" className="profile-input" value={newFolio} onChange={e => setNewFolio(e.target.value)} />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Curso / Año</label>
+                                                <select className="profile-input" value={newCurso} onChange={e => setNewCurso(e.target.value)}>
+                                                    <option value="">Sin curso</option>
+                                                    {availableCursos.map(c => <option key={c} value={c}>{c}</option>)}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Turno</label>
+                                                <select className="profile-input" value={newTurno} onChange={e => setNewTurno(e.target.value)}>
+                                                    <option value="Mañana">Mañana</option>
+                                                    <option value="Tarde">Tarde</option>
+                                                    <option value="Noche">Noche</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Grupo Taller</label>
+                                                <input type="text" className="profile-input" placeholder="Ej: Grupo 1" value={newGrupoTaller} onChange={e => setNewGrupoTaller(e.target.value)} />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Email Alumno/Tutor</label>
+                                                <input type="email" className="profile-input" value={newEmail} onChange={e => setNewEmail(e.target.value)} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Teléfono Contacto</label>
+                                                <input type="text" className="profile-input" value={newTelefono} onChange={e => setNewTelefono(e.target.value)} />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Dirección / Domicilio</label>
+                                                <input type="text" className="profile-input" value={newDireccion} onChange={e => setNewDireccion(e.target.value)} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Fecha Nacimiento</label>
+                                                <input type="date" className="profile-input" value={newFechaNac} onChange={e => setNewFechaNac(e.target.value)} />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ marginBottom: "16px" }}>
+                                            <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Observaciones / Ficha Médica</label>
+                                            <textarea className="profile-input" rows="2" placeholder="Antecedentes, alergias o notas de inscripción..." value={newObservaciones} onChange={e => setNewObservaciones(e.target.value)} style={{ width: "100%", resize: "vertical" }} />
+                                        </div>
+
+                                        <button type="submit" className="profile-btn-primary" style={{ width: "100%", padding: "12px" }} disabled={loading}>
+                                            {loading ? "Registrando..." : "Registrar e Inscribir Alumno"}
+                                        </button>
+                                    </form>
+                                </div>
                             </div>
                         ) : (
-                            // VISTA 1.2: EXPEDIENTE Y EDICIÓN DEL ALUMNO SELECCIONADO
+                            /* VISTA 1.2: EXPEDIENTE, EDICIÓN COMPLETA Y LEGAJO DOCUMENTAL CON IMPRESIÓN */
                             <div>
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: "15px", marginBottom: "20px" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: "15px", marginBottom: "20px" }}>
                                     <div>
-                                        <h3 style={{ color: "#fff", margin: 0 }}>📁 Expediente: {selectedAlumno.nombre} {selectedAlumno.apellido}</h3>
-                                        <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Gestión de Matrícula y Legajo Documental</span>
+                                        <h3 style={{ color: "#fff", margin: 0, fontSize: "1.3rem" }}>📁 Expediente: {selectedAlumno.nombre} {selectedAlumno.apellido}</h3>
+                                        <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>DNI: {selectedAlumno.dni || "N/A"} | Legajo: {selectedAlumno.legajo || "Sin asignar"}</span>
                                     </div>
                                     <button className="btn btn-secondary" onClick={() => setSelectedAlumno(null)}>⬅ Volver al Buscador</button>
                                 </div>
 
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "25px" }}>
-                                    {/* Editar Datos del Alumno */}
-                                    <div className="form-card" style={{ padding: "20px", background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "8px" }}>
-                                        <h4>✏️ Modificar Ficha del Alumno</h4>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "25px" }}>
+                                    
+                                    {/* Editar Información Detallada del Alumno */}
+                                    <div className="form-card" style={{ padding: "20px", background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "14px" }}>
+                                        <h4>✏️ Modificar Información Completa del Alumno</h4>
                                         <form onSubmit={handleUpdateAlumno} style={{ marginTop: "15px" }}>
-                                            <div style={{ marginBottom: "12px" }}>
-                                                <label style={{ display: "block", marginBottom: "4px" }}>Nombre</label>
-                                                <input type="text" className="profile-input" value={editNombre} onChange={e => setEditNombre(e.target.value)} required />
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Nombre</label>
+                                                    <input type="text" className="profile-input" value={editNombre} onChange={e => setEditNombre(e.target.value)} required />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Apellido</label>
+                                                    <input type="text" className="profile-input" value={editApellido} onChange={e => setEditApellido(e.target.value)} required />
+                                                </div>
                                             </div>
-                                            <div style={{ marginBottom: "12px" }}>
-                                                <label style={{ display: "block", marginBottom: "4px" }}>Apellido</label>
-                                                <input type="text" className="profile-input" value={editApellido} onChange={e => setEditApellido(e.target.value)} required />
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>DNI</label>
+                                                    <input type="text" className="profile-input" value={editDni} onChange={e => setEditDni(e.target.value)} required />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Legajo</label>
+                                                    <input type="text" className="profile-input" value={editLegajo} onChange={e => setEditLegajo(e.target.value)} />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Folio</label>
+                                                    <input type="text" className="profile-input" value={editFolio} onChange={e => setEditFolio(e.target.value)} />
+                                                </div>
                                             </div>
-                                            <div style={{ marginBottom: "12px" }}>
-                                                <label style={{ display: "block", marginBottom: "4px" }}>DNI</label>
-                                                <input type="text" className="profile-input" value={editDni} onChange={e => setEditDni(e.target.value)} required />
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Curso / Año</label>
+                                                    <select className="profile-input" value={editCurso} onChange={e => setEditCurso(e.target.value)}>
+                                                        <option value="">Sin curso</option>
+                                                        {availableCursos.map(c => <option key={c} value={c}>{c}</option>)}
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Turno</label>
+                                                    <select className="profile-input" value={editTurno} onChange={e => setEditTurno(e.target.value)}>
+                                                        <option value="Mañana">Mañana</option>
+                                                        <option value="Tarde">Tarde</option>
+                                                        <option value="Noche">Noche</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Estado</label>
+                                                    <select className="profile-input" value={editEstado} onChange={e => setEditEstado(e.target.value)}>
+                                                        <option value="Activo">Activo</option>
+                                                        <option value="Egresado">Egresado</option>
+                                                        <option value="Ingresante">Ingresante</option>
+                                                        <option value="Inactivo">Inactivo</option>
+                                                    </select>
+                                                </div>
                                             </div>
-                                            <div style={{ marginBottom: "12px" }}>
-                                                <label style={{ display: "block", marginBottom: "4px" }}>Legajo</label>
-                                                <input type="text" className="profile-input" value={editLegajo} onChange={e => setEditLegajo(e.target.value)} />
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Email Alumno/Tutor</label>
+                                                    <input type="email" className="profile-input" value={editEmail} onChange={e => setEditEmail(e.target.value)} />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Teléfono Contacto</label>
+                                                    <input type="text" className="profile-input" value={editTelefono} onChange={e => setEditTelefono(e.target.value)} />
+                                                </div>
                                             </div>
-                                            <div style={{ marginBottom: "20px" }}>
-                                                <label style={{ display: "block", marginBottom: "4px" }}>Folio</label>
-                                                <input type="text" className="profile-input" value={editFolio} onChange={e => setEditFolio(e.target.value)} />
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "12px" }}>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Dirección / Domicilio</label>
+                                                    <input type="text" className="profile-input" value={editDireccion} onChange={e => setEditDireccion(e.target.value)} />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Fecha Nacimiento</label>
+                                                    <input type="date" className="profile-input" value={editFechaNac} onChange={e => setEditFechaNac(e.target.value)} />
+                                                </div>
                                             </div>
-                                            <button type="submit" className="profile-btn-primary" style={{ width: "100%" }} disabled={loading}>
-                                                {loading ? "Guardando..." : "Guardar Cambios"}
+
+                                            <div style={{ marginBottom: "16px" }}>
+                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "0.85rem" }}>Observaciones / Ficha Médica</label>
+                                                <textarea className="profile-input" rows="2" value={editObservaciones} onChange={e => setEditObservaciones(e.target.value)} style={{ width: "100%", resize: "vertical" }} />
+                                            </div>
+
+                                            <button type="submit" className="profile-btn-primary" style={{ width: "100%", padding: "12px" }} disabled={loading}>
+                                                {loading ? "Guardando..." : "Guardar Cambios del Expediente"}
                                             </button>
                                         </form>
                                     </div>
 
-                                    {/* Archivos y Carga al Legajo del Alumno */}
-                                    <div className="form-card" style={{ padding: "20px", background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "8px" }}>
+                                    {/* Archivos y Legajo Digital con Visualización e Impresión Directa */}
+                                    <div className="form-card" style={{ padding: "20px", background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "14px" }}>
                                         <h4>📁 Legajo Digital (Documentos cargados)</h4>
-                                        <div style={{ margin: "15px 0", display: "grid", gap: "10px", maxHeight: "250px", overflowY: "auto" }}>
+                                        <div style={{ margin: "15px 0", display: "grid", gap: "10px", maxHeight: "300px", overflowY: "auto" }}>
                                             {alumnoFiles.length === 0 ? (
                                                 <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>No hay documentos cargados en el legajo del alumno.</p>
                                             ) : (
-                                                alumnoFiles.map(file => (
-                                                    <div key={file.id} style={{ padding: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                        <div>
-                                                            <span style={{ fontSize: "0.85rem", color: "#fff", display: "block", wordBreak: "break-all" }}>📄 {file.nombre_archivo}</span>
-                                                            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Subido: {new Date(file.fecha_subida).toLocaleDateString()}</span>
+                                                alumnoFiles.map(file => {
+                                                    const fileUrl = `https://api-pruebas.mitecnica.ar/archivos/file/${file.id}`;
+                                                    return (
+                                                        <div key={file.id} style={{ padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                            <div>
+                                                                <span style={{ fontSize: "0.85rem", color: "#fff", fontWeight: "bold", display: "block", wordBreak: "break-all" }}>📄 {file.nombre_archivo}</span>
+                                                                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Subido: {new Date(file.fecha_subida).toLocaleDateString()}</span>
+                                                            </div>
+                                                            <div style={{ display: "flex", gap: "6px" }}>
+                                                                <button 
+                                                                    onClick={() => setPreviewFile({ ...file, url: fileUrl })} 
+                                                                    className="btn btn-secondary" 
+                                                                    style={{ padding: "6px 10px", fontSize: "0.75rem" }}
+                                                                    title="Ver Archivo"
+                                                                >
+                                                                    👁️ Ver
+                                                                </button>
+                                                                <button 
+                                                                    onClick={() => handlePrintDocument(fileUrl)} 
+                                                                    className="btn btn-secondary" 
+                                                                    style={{ padding: "6px 10px", fontSize: "0.75rem", background: "rgba(59, 130, 246, 0.2)", color: "#60a5fa" }}
+                                                                    title="Imprimir Documento"
+                                                                >
+                                                                    🖨️ Imprimir
+                                                                </button>
+                                                                <a 
+                                                                    href={fileUrl} 
+                                                                    target="_blank" 
+                                                                    rel="noreferrer" 
+                                                                    download
+                                                                    className="btn btn-secondary" 
+                                                                    style={{ padding: "6px 10px", fontSize: "0.75rem", textDecoration: "none" }}
+                                                                    title="Descargar Archivo"
+                                                                >
+                                                                    ⬇️
+                                                                </a>
+                                                            </div>
                                                         </div>
-                                                        <a 
-                                                            href={`https://api-pruebas.mitecnica.ar/archivos/file/${file.id}`} 
-                                                            target="_blank" 
-                                                            rel="noreferrer" 
-                                                            className="btn btn-secondary" 
-                                                            style={{ padding: "4px 8px", fontSize: "0.75rem", textDecoration: "none" }}
-                                                        >
-                                                            Descargar
-                                                        </a>
-                                                    </div>
-                                                ))
+                                                    );
+                                                })
                                             )}
                                         </div>
 
-                                        <div style={{ borderTop: "1px solid rgba(255,255,255,0.05)", paddingTop: "15px", marginTop: "15px" }}>
-                                            <h4>➕ Cargar Documento al Legajo</h4>
+                                        <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "15px", marginTop: "15px" }}>
+                                            <h4>➕ Adjuntar Nuevo Documento al Legajo</h4>
                                             <form onSubmit={handleUploadFileForAlumno} style={{ marginTop: "10px" }}>
                                                 <div style={{ marginBottom: "15px" }}>
                                                     <input 
@@ -402,7 +698,7 @@ export default function OfalumnosDashboard() {
                                                         required 
                                                     />
                                                 </div>
-                                                <button type="submit" className="profile-btn-primary" style={{ width: "100%" }} disabled={loading}>
+                                                <button type="submit" className="profile-btn-primary" style={{ width: "100%", padding: "10px" }} disabled={loading}>
                                                     {loading ? "Subiendo..." : "Subir al Legajo"}
                                                 </button>
                                             </form>
@@ -414,7 +710,7 @@ export default function OfalumnosDashboard() {
                     </div>
                 )}
 
-                {/* TAB 2: ARCHIVOS Y RESOLUCIONES GENERALES */}
+                {/* TAB 2: ARCHIVOS Y RESOLUCIONES GENERALES CON PREVISUALIZACIÓN E IMPRESIÓN */}
                 {activeTab === "archivos" && (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
                         <div className="info-card" style={{ padding: "25px", background: "var(--card-bg)" }}>
@@ -450,11 +746,62 @@ export default function OfalumnosDashboard() {
                                                 <h4 style={{ margin: 0 }}>📄 {ar.titulo}</h4>
                                                 <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{ar.descripcion || "Sin descripción"}</span>
                                             </div>
-                                            <a href={ar.url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ padding: "6px 12px", fontSize: "0.8rem", textDecoration: "none" }}>
-                                                Ver
-                                            </a>
+                                            <div style={{ display: "flex", gap: "6px" }}>
+                                                <button 
+                                                    onClick={() => setPreviewFile({ nombre_archivo: ar.titulo, url: ar.url })} 
+                                                    className="btn btn-secondary" 
+                                                    style={{ padding: "6px 10px", fontSize: "0.8rem" }}
+                                                >
+                                                    👁️ Ver
+                                                </button>
+                                                <button 
+                                                    onClick={() => handlePrintDocument(ar.url)} 
+                                                    className="btn btn-secondary" 
+                                                    style={{ padding: "6px 10px", fontSize: "0.8rem", background: "rgba(59, 130, 246, 0.2)", color: "#60a5fa" }}
+                                                >
+                                                    🖨️ Imprimir
+                                                </button>
+                                            </div>
                                         </div>
                                     ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* MODAL DE VISUALIZACIÓN E IMPRESIÓN DE ARCHIVOS */}
+                {previewFile && (
+                    <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+                        <div style={{ background: "#1e293b", borderRadius: "16px", border: "1px solid rgba(255,255,255,0.12)", width: "100%", maxWidth: "900px", height: "85vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.5)" }}>
+                            <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.1)", display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0f172a" }}>
+                                <h3 style={{ margin: 0, color: "#fff", fontSize: "1.1rem" }}>📄 Vista Previa: {previewFile.nombre_archivo}</h3>
+                                <div style={{ display: "flex", gap: "10px" }}>
+                                    <button 
+                                        className="profile-btn-primary" 
+                                        onClick={() => handlePrintDocument(previewFile.url)}
+                                        style={{ padding: "8px 16px", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "6px" }}
+                                    >
+                                        🖨️ Imprimir Documento
+                                    </button>
+                                    <a 
+                                        href={previewFile.url} 
+                                        target="_blank" 
+                                        rel="noreferrer" 
+                                        download 
+                                        className="btn btn-secondary" 
+                                        style={{ padding: "8px 16px", fontSize: "0.9rem", textDecoration: "none" }}
+                                    >
+                                        ⬇️ Descargar
+                                    </a>
+                                    <button className="btn btn-secondary" onClick={() => setPreviewFile(null)} style={{ padding: "8px 14px" }}>✖ Cerrar</button>
+                                </div>
+                            </div>
+                            <div style={{ flexGrow: 1, background: "#090d16", display: "flex", alignItems: "center", justifyContent: "center", overflow: "auto", padding: "10px" }}>
+                                {previewFile.url.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                                    <img src={previewFile.url} alt={previewFile.nombre_archivo} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: "8px" }} />
+                                ) : (
+                                    <iframe src={previewFile.url} title={previewFile.nombre_archivo} style={{ width: "100%", height: "100%", border: "none", borderRadius: "8px" }} />
                                 )}
                             </div>
                         </div>

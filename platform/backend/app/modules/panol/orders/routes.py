@@ -29,6 +29,27 @@ class ManualOrderCreate(BaseModel):
     quantity: int = 1
     description_loan: Optional[str] = ""
 
+def _format_order_dict(o: Order):
+    items_res = []
+    for item in o.items:
+        items_res.append({
+            "id": item.id,
+            "tool_id": item.tool_id,
+            "tool_name": item.tool.name if item.tool else "Herramienta Desconocida",
+            "quantity": item.quantity,
+            "category_id": item.tool.tool_type.id if item.tool and item.tool.tool_type else None,
+            "category_name": item.tool.tool_type.name if item.tool and item.tool.tool_type else "Sin tipo"
+        })
+    return {
+        "id": o.id,
+        "user_id": o.user_id,
+        "user_name": o.user.name if o.user else "Desconocido",
+        "profesor": o.user.name if o.user else "Desconocido",
+        "status": o.status,
+        "created_at": o.created_at.isoformat() if hasattr(o, 'created_at') and o.created_at else None,
+        "items": items_res
+    }
+
 @router.get("/")
 def list_orders(status: Optional[str] = None, user_id: Optional[int] = None, db: Session = Depends(get_db)):
     query = db.query(Order)
@@ -37,69 +58,30 @@ def list_orders(status: Optional[str] = None, user_id: Optional[int] = None, db:
     if user_id: 
         query = query.filter(Order.user_id == user_id)
     orders = query.order_by(Order.id.desc()).all()
-    
-    res = []
-    for o in orders:
-        items_res = []
-        for item in o.items:
-            items_res.append({
-                "id": item.id,
-                "tool_id": item.tool_id,
-                "tool_name": item.tool.name if item.tool else "Herramienta Desconocida",
-                "quantity": item.quantity,
-                "category_id": item.tool.tool_type.id if item.tool and item.tool.tool_type else None,
-                "category_name": item.tool.tool_type.name if item.tool and item.tool.tool_type else "Sin tipo"
-            })
-            
-        res.append({
-            "id": o.id,
-            "user_id": o.user_id,
-            "user_name": o.user.name if o.user else "Desconocido",
-            "profesor": o.user.name if o.user else "Desconocido",
-            "status": o.status,
-            "items": items_res
-        })
-    return res
+    return [_format_order_dict(o) for o in orders]
 
 @router.get("/pending")
+@router.get("/pending/")
 def list_pending_orders(db: Session = Depends(get_db)):
     query = db.query(Order).filter(Order.status.in_(["pendiente", "preparado", "listo"]))
     orders = query.order_by(Order.id.desc()).all()
-    res = []
-    for o in orders:
-        items_res = []
-        for item in o.items:
-            items_res.append({
-                "id": item.id,
-                "tool_id": item.tool_id,
-                "tool_name": item.tool.name if item.tool else "Herramienta Desconocida",
-                "quantity": item.quantity,
-                "category_id": item.tool.tool_type.id if item.tool and item.tool.tool_type else None,
-                "category_name": item.tool.tool_type.name if item.tool and item.tool.tool_type else "Sin tipo"
-            })
-        res.append({
-            "id": o.id,
-            "user_id": o.user_id,
-            "user_name": o.user.name if o.user else "Desconocido",
-            "profesor": o.user.name if o.user else "Desconocido",
-            "status": o.status,
-            "items": items_res
-        })
-    return res
+    return [_format_order_dict(o) for o in orders]
 
 @router.get("/my")
+@router.get("/my/")
 def list_my_orders(db: Session = Depends(get_db), user=Depends(get_current_user_db)):
     return list_orders(user_id=user.id, db=db)
 
+@router.post("")
 @router.post("/")
 def create_order(data: OrderCreate, db: Session = Depends(get_db), user=Depends(get_current_user_db)):
-    order = Order(user_id=user.id, status="pendiente")
+    order = Order(user_id=user.id, status="pendiente", created_at=datetime.utcnow())
     db.add(order)
     db.flush()
+    total_tools = 0
     for item in data.items:
         tool_id = item.tool_id
         if item.category_id and not tool_id:
-            # resolve to first tool of that ToolType
             tool = db.query(Tool).filter(Tool.type_id == item.category_id).first()
             if tool:
                 tool_id = tool.id
@@ -110,9 +92,37 @@ def create_order(data: OrderCreate, db: Session = Depends(get_db), user=Depends(
         if not tool: 
             raise HTTPException(status_code=404, detail=f"Herramienta no encontrada")
         db.add(OrderItem(order_id=order.id, tool_id=tool_id, quantity=item.quantity))
+        total_tools += item.quantity
+
+    from app.modules.notifications.models import Notification
+    from app.modules.users.users.models import User
+    from app.modules.roles.models import Role
+
+    # 1. Notificación para el profesor solicitante
+    db.add(Notification(
+        user_id=user.id,
+        title="Pedido al Pañol Registrado",
+        message=f"Tu solicitud de {total_tools} herramientas ha sido enviada con éxito.",
+        type="success"
+    ))
+
+    # 2. Notificación para los pañoleros y administradores
+    try:
+        staff_users = db.query(User).join(User.role).filter(Role.name.in_(["panolero", "panol", "admin", "superadmin"])).all()
+        for staff in staff_users:
+            if staff.id != user.id:
+                db.add(Notification(
+                    user_id=staff.id,
+                    title="Nuevo Pedido al Pañol",
+                    message=f"El docente {user.name} realizó un nuevo pedido de {total_tools} herramientas.",
+                    type="info"
+                ))
+    except Exception as e:
+        pass
+
     db.commit()
     db.refresh(order)
-    return order
+    return _format_order_dict(order)
 
 @router.put("/{order_id}/prepare")
 @router.post("/{order_id}/prepare")
@@ -121,9 +131,23 @@ def prepare_order(order_id: int, db: Session = Depends(get_db)):
     if not order: 
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
     order.status = "preparado"
+
+    from app.modules.notifications.models import Notification
+
+    # Notificación para el profesor/usuario que realizó el pedido
+    try:
+        db.add(Notification(
+            user_id=order.user_id,
+            title="¡Tu pedido está listo!",
+            message=f"Tu pedido #{order.id} de herramientas ha sido PREPARADO por el pañolero. Ya lo puedes pasar a buscar por el pañol.",
+            type="success"
+        ))
+    except Exception as e:
+        pass
+
     db.commit()
     db.refresh(order)
-    return order
+    return _format_order_dict(order)
 
 @router.put("/{order_id}/deliver")
 @router.post("/{order_id}/deliver")
@@ -183,9 +207,20 @@ def deliver_order(order_id: int, data: Optional[DeliverRequest] = None, db: Sess
                 )
                 db.add(loan)
             
+    try:
+        from app.modules.notifications.models import Notification
+        db.add(Notification(
+            user_id=order.user_id,
+            title="Pedido Entregado",
+            message=f"Las herramientas de tu pedido #{order.id} han sido entregadas.",
+            type="info"
+        ))
+    except Exception:
+        pass
+
     db.commit()
     db.refresh(order)
-    return order
+    return _format_order_dict(order)
 
 @router.post("/manual")
 def create_manual_order(data: ManualOrderCreate, db: Session = Depends(get_db), user=Depends(get_current_user_db)):

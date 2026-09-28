@@ -15,4 +15,9 @@ from app.modules.profesores.models import Profesor
 from app.modules.oficina_alumnos.models import Tramite
 from app.modules.academico.cursos.models import Curso
 from app.modules.academico.asistencias.models import Asistencia
+from app.modules.academico.calificaciones.models import CalificacionAcademica
+from app.modules.academico.horarios.models import Horario
+from app.modules.academico.alumnos.models import FamiliarTutor
+from app.modules.whatsapp.models import WhatsappLog
+from app.modules.audit.models import AuditLog
 

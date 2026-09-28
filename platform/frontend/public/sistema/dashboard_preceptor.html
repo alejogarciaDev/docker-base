@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel de Preceptoría</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="shortcut icon" href="media/imagen.ico" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="js/config.js"></script>
+    <style>
+        .tabs {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 20px;
+            padding: 0 20px;
+            flex-wrap: wrap;
+        }
+        .tabs button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            background: #555;
+            color: #fff;
+        }
+        .tabs button.active {
+            background: var(--primary-color);
+        }
+        .tab-content {
+            display: none;
+            padding: 0 20px;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            background: #333;
+            color: #eee;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #555;
+        }
+        th {
+            background: var(--primary-color);
+            color: white;
+        }
+        .btn-action {
+            background: var(--secondary-color);
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn-action:hover {
+            opacity: 0.9;
+        }
+        .boletin-card {
+            background: white;
+            color: black;
+            padding: 30px;
+            border-radius: 8px;
+            margin-top: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            max-width: 800px;
+        }
+        .boletin-card table {
+            background: white;
+            color: black;
+        }
+        .boletin-card th {
+            background: #444;
+            color: white;
+        }
+        .boletin-card td {
+            color: black;
+            border-bottom: 1px solid #ddd;
+        }
+        .print-btn {
+            background: #27ae60;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <header class="main-header">
+        <div class="header-left-group">
+            <button class="hamburger-btn" id="hamburgerBtn" onclick="cerrarSesion()">Salir</button>
+            <div class="logo-space">
+                <img src="media/logo.png" alt="logo" class="logo-img">
+            </div>
+        </div>
+        <div class="title-header">Panel de Preceptoría</div>
+    </header>
+
+    <main style="margin-top:20px;">
+        <div class="tabs">
+            <button class="active" onclick="showTab('aprobar', this)">Aprobar Calificaciones</button>
+            <button onclick="showTab('boletines', this)">Generar Boletines</button>
+            <button onclick="showTab('importar', this)">Importar Alumnos</button>
+            <button onclick="showTab('cursos', this)">Gestión de Curso</button>
+            <button onclick="showTab('whatsapp', this)">WhatsApp y Comunicados</button>
+        </div>
+
+        <!-- TAB APROBAR -->
+        <div id="tab-aprobar" class="tab-content active">
+            <section class="admin-section">
+                <h3>Calificaciones Pendientes de Aprobación</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Alumno</th>
+                            <th>DNI</th>
+                            <th>Materia</th>
+                            <th>Periodo</th>
+                            <th>Nota</th>
+                            <th>Fecha Carga</th>
+                            <th>Profesor</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pendientes-list">
+                        <tr><td colspan="8" style="text-align:center;">No hay calificaciones pendientes de aprobación.</td></tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        <!-- TAB BOLETINES -->
+        <div id="tab-boletines" class="tab-content">
+            <section class="admin-section">
+                <h3>Generar Boletín de Calificaciones</h3>
+                <div style="display:flex; gap:10px; margin-bottom:20px;">
+                    <select id="boletin-curso" onchange="cargarAlumnosBoletin()" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                        <option value="">Seleccionar curso</option>
+                    </select>
+                    <select id="boletin-alumno" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                        <option value="">Seleccionar alumno</option>
+                    </select>
+                    <button onclick="verBoletin()" class="btn-action">Ver Boletín</button>
+                </div>
+
+                <div id="boletin-container" style="display:none;">
+                    <button onclick="imprimirBoletin()" class="print-btn">🖨️ Imprimir / Guardar PDF</button>
+                    <div id="boletin-print-area" class="boletin-card">
+                        <!-- Boletin printable contents -->
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- TAB IMPORTAR -->
+        <div id="tab-importar" class="tab-content">
+            <section class="admin-section">
+                <h3>Importar Alumnos (Lote JSON / CSV)</h3>
+                <p>Pegue la lista de alumnos a importar en formato JSON. Ejemplo:</p>
+                <pre style="background:#222; padding:10px; border-radius:4px; font-size:0.85rem; color:#aaa;">
+[
+  {
+    "dni": "12345678",
+    "nombre": "Juan",
+    "apellido": "Pérez",
+    "legajo": "L-9981",
+    "folio": "F-12",
+    "curso": "1er año A",
+    "anio_lectivo": "2026"
+  }
+]
+                </pre>
+                <textarea id="import-json" rows="10" style="width:100%; background:#222; color:#fff; border:1px solid #555; border-radius:4px; padding:10px; margin-bottom:10px;" placeholder="[{...}]"></textarea>
+                <button onclick="importarAlumnos()" class="btn-action">Procesar Importación</button>
+                <div id="import-result" style="margin-top:10px; font-weight:bold;"></div>
+            </section>
+        </div>
+
+        <!-- TAB CURSOS -->
+        <div id="tab-cursos" class="tab-content">
+            <section class="admin-section">
+                <h3>Gestión Integral de Cursos</h3>
+                <div style="margin-bottom:20px;">
+                    <select id="gestion-curso-select" onchange="cargarCursoDetalle()" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                        <option value="">Seleccionar curso</option>
+                    </select>
+                </div>
+                <h4>Alumnos y Asistencias</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>DNI</th>
+                            <th>Legajo</th>
+                            <th>Inasistencias Ausentes</th>
+                            <th>Turno Mañana/Tarde/Taller</th>
+                        </tr>
+                    </thead>
+                    <tbody id="curso-alumnos-list">
+                        <tr><td colspan="5" style="text-align:center;">Seleccione un curso arriba.</td></tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+        <!-- TAB WHATSAPP -->
+        <div id="tab-whatsapp" class="tab-content">
+            <section class="admin-section">
+                <h3>Enviar Comunicado por WhatsApp a un Curso</h3>
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <select id="whatsapp-curso-select" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                        <option value="">Seleccionar curso</option>
+                    </select>
+                </div>
+                <textarea id="whatsapp-curso-mensaje" rows="4" style="width:100%; background:#222; color:#fff; border:1px solid #555; border-radius:4px; padding:10px;" placeholder="Escriba el comunicado para el curso aquí..."></textarea>
+                <button onclick="enviarComunicadoCurso()" class="btn-action" style="margin-top:10px; background:#27ae60;">🚀 Enviar Comunicado al Curso</button>
+
+                <h3 style="margin-top:25px;">Historial de Envíos de WhatsApp</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Remitente (Bot)</th>
+                            <th>Destinatario</th>
+                            <th>Teléfono</th>
+                            <th>Mensaje</th>
+                            <th>Tipo</th>
+                            <th>Fecha</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="whatsapp-curso-logs-list">
+                        <tr><td colspan="7" style="text-align:center;">No hay registros de envíos.</td></tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        const API_URL = localStorage.getItem("SIGEN_API_BASE") || "http://127.0.0.1:8001";
+
+        function cerrarSesion() {
+            sessionStorage.clear();
+            window.location.href = "login.html";
+        }
+
+        function showTab(tabId, btn) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+            btn.classList.add('active');
+            
+            if (tabId === 'aprobar') cargarPendientes();
+            if (tabId === 'boletines' || tabId === 'cursos') cargarCursosSelects();
+            if (tabId === 'whatsapp') cargarCursosSelectsWhatsapp();
+        }
+
+        function apiFetch(url, options = {}) {
+            return fetch(url, {
+                ...options,
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
+                    "bypass-tunnel-reminder": "true",
+                    ...(options.headers || {})
+                }
+            });
+        }
+
+        async function cargarPendientes() {
+            try {
+                const res = await apiFetch(`${API_URL}/calificaciones/pendientes`);
+                const data = await res.json();
+                const tbody = document.getElementById("pendientes-list");
+                tbody.innerHTML = "";
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No hay calificaciones pendientes de aprobación.</td></tr>';
+                    return;
+                }
+                data.forEach(c => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${c.alumno_nombre}</td>
+                            <td>${c.alumno_dni}</td>
+                            <td>${c.materia_nombre}</td>
+                            <td>${c.periodo}</td>
+                            <td><strong>${c.nota}</strong></td>
+                            <td>${c.fecha}</td>
+                            <td>${c.profesor_nombre}</td>
+                            <td>
+                                <button onclick="aprobarNota(${c.id})" class="btn-action" style="background:#27ae60;">Aprobar</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function aprobarNota(id) {
+            try {
+                const res = await apiFetch(`${API_URL}/calificaciones/${id}/aprobar`, { method: "POST" });
+                if (res.ok) {
+                    alert("Calificación aprobada");
+                    cargarPendientes();
+                } else {
+                    alert("Error al aprobar");
+                }
+            } catch(e) { alert("Error de red"); }
+        }
+
+        let cursosCargados = false;
+        async function cargarCursosSelects() {
+            if (cursosCargados) return;
+            try {
+                const res = await apiFetch(`${API_URL}/cursos/`);
+                const cursos = await res.json();
+                
+                const bSelect = document.getElementById("boletin-curso");
+                const gSelect = document.getElementById("gestion-curso-select");
+                
+                bSelect.innerHTML = '<option value="">Seleccionar curso</option>';
+                gSelect.innerHTML = '<option value="">Seleccionar curso</option>';
+                
+                cursos.forEach(c => {
+                    bSelect.innerHTML += `<option value="${c.nombre}">${c.nombre}</option>`;
+                    gSelect.innerHTML += `<option value="${c.nombre}">${c.nombre}</option>`;
+                });
+                cursosCargados = true;
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarAlumnosBoletin() {
+            const cursoName = document.getElementById("boletin-curso").value;
+            if (!cursoName) return;
+            try {
+                const res = await apiFetch(`${API_URL}/alumnos?anio=2026`);
+                const alumnos = await res.json();
+                const select = document.getElementById("boletin-alumno");
+                select.innerHTML = '<option value="">Seleccionar alumno</option>';
+                
+                // Filter student having active history in this course
+                alumnos.forEach(a => {
+                    const match = a.historial.some(h => h.curso === cursoName);
+                    if (match) {
+                        select.innerHTML += `<option value="${a.id}">${a.nombre} ${a.apellido}</option>`;
+                    }
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function verBoletin() {
+            const alumnoId = document.getElementById("boletin-alumno").value;
+            if (!alumnoId) { alert("Seleccione un alumno"); return; }
+            try {
+                const res = await apiFetch(`${API_URL}/boletines/alumno/${alumnoId}/generar`);
+                const data = await res.json();
+                
+                const container = document.getElementById("boletin-container");
+                const printArea = document.getElementById("boletin-print-area");
+                container.style.display = "block";
+                
+                let tableRows = "";
+                data.materias.forEach(m => {
+                    tableRows += `
+                        <tr>
+                            <td><strong>${m.materia_nombre}</strong></td>
+                            <td style="text-align:center;">${m.notas.trimestre_1 || '-'}</td>
+                            <td style="text-align:center;">${m.notas.trimestre_2 || '-'}</td>
+                            <td style="text-align:center;">${m.notas.trimestre_3 || '-'}</td>
+                            <td style="text-align:center; font-weight:bold; background:#f0f0f0;">${m.notas.final || '-'}</td>
+                        </tr>
+                    `;
+                });
+                
+                printArea.innerHTML = `
+                    <div style="text-align:center; border-bottom:2px solid #333; padding-bottom:15px; margin-bottom:15px;">
+                        <h2 style="margin:0;">BOLETÍN OFICIAL DE CALIFICACIONES</h2>
+                        <h4 style="margin:5px 0 0 0; color:#555;">Ciclo Lectivo ${data.alumno.anio_lectivo}</h4>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:20px; font-size:0.95rem;">
+                        <div>
+                            <p style="margin:4px 0;"><strong>Alumno:</strong> ${data.alumno.nombre}</p>
+                            <p style="margin:4px 0;"><strong>DNI:</strong> ${data.alumno.dni}</p>
+                        </div>
+                        <div>
+                            <p style="margin:4px 0;"><strong>Curso:</strong> ${data.alumno.curso}</p>
+                            <p style="margin:4px 0;"><strong>Legajo:</strong> ${data.alumno.legajo || 'Sin asignar'} | <strong>Folio:</strong> ${data.alumno.folio || ''}</p>
+                        </div>
+                    </div>
+                    
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Asignatura / Materia</th>
+                                <th style="text-align:center; width:100px;">1° Trimestre</th>
+                                <th style="text-align:center; width:100px;">2° Trimestre</th>
+                                <th style="text-align:center; width:100px;">3° Trimestre</th>
+                                <th style="text-align:center; width:100px; background:#e0e0e0;">Nota Final</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tableRows}
+                        </tbody>
+                    </table>
+                    
+                    <div style="margin-top:20px; border-top:1px solid #ddd; padding-top:15px; display:flex; justify-content:space-between;">
+                        <p><strong>Total Inasistencias (Ausentes):</strong> ${data.asistencias.ausentes}</p>
+                        <p><strong>Tardes:</strong> ${data.asistencias.tardes}</p>
+                    </div>
+                `;
+            } catch(e) { console.error(e); }
+        }
+
+        function imprimirBoletin() {
+            const printContent = document.getElementById("boletin-print-area").innerHTML;
+            const originalContent = document.body.innerHTML;
+            document.body.innerHTML = `
+                <div style="padding: 40px; background: white; color: black; min-height: 100vh;">
+                    ${printContent}
+                </div>
+            `;
+            window.print();
+            window.location.reload();
+        }
+
+        async function importarAlumnos() {
+            const jsonText = document.getElementById("import-json").value.trim();
+            const resultDiv = document.getElementById("import-result");
+            if (!jsonText) { alert("Pegue el JSON primero"); return; }
+            try {
+                const parsed = JSON.parse(jsonText);
+                resultDiv.style.color = "orange";
+                resultDiv.textContent = "Procesando...";
+                
+                const res = await apiFetch(`${API_URL}/alumnos/importar`, {
+                    method: "POST",
+                    body: JSON.stringify({ alumnos: parsed })
+                });
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    resultDiv.style.color = "#27ae60";
+                    resultDiv.textContent = `¡Importación exitosa! Alumnos importados/actualizados: ${data.imported}. Errores: ${data.errors.length}`;
+                    if (data.errors.length > 0) {
+                        console.error("Errores de importación:", data.errors);
+                    }
+                } else {
+                    const data = await res.json();
+                    resultDiv.style.color = "red";
+                    resultDiv.textContent = "Error: " + (data.detail || "No se pudo procesar");
+                }
+            } catch(e) {
+                resultDiv.style.color = "red";
+                resultDiv.textContent = "Error al parsear JSON. Verifique el formato.";
+            }
+        }
+
+        async function cargarCursoDetalle() {
+            const cursoName = document.getElementById("gestion-curso-select").value;
+            const tbody = document.getElementById("curso-alumnos-list");
+            if (!cursoName) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Seleccione un curso arriba.</td></tr>';
+                return;
+            }
+            try {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Cargando alumnos...</td></tr>';
+                const res = await apiFetch(`${API_URL}/asistencias/curso/${cursoName}`);
+                const data = await res.json();
+                tbody.innerHTML = "";
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No hay alumnos registrados en este curso.</td></tr>';
+                    return;
+                }
+                data.forEach(a => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><strong>${a.name}</strong></td>
+                            <td>${a.dni || ''}</td>
+                            <td>${a.legajo || 'Sin legajo'}</td>
+                            <td><span style="color:#e74c3c; font-weight:bold;">${a.absences}</span></td>
+                            <td>Mañana/Tarde: ${a.grupo_taller || 'General'}</td>
+                        </tr>
+                    `;
+                });
+            } catch(e) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:red;">Error al obtener datos.</td></tr>';
+            }
+        }
+        async function cargarCursosSelectsWhatsapp() {
+            try {
+                const res = await apiFetch(`${API_URL}/cursos/`);
+                const cursos = await res.json();
+                const select = document.getElementById("whatsapp-curso-select");
+                select.innerHTML = '<option value="">Seleccionar curso</option>';
+                cursos.forEach(c => {
+                    select.innerHTML += `<option value="${c.nombre}">${c.nombre}</option>`;
+                });
+                cargarWhatsappCursoLogs();
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarWhatsappCursoLogs() {
+            try {
+                const res = await apiFetch(`${API_URL}/whatsapp/logs`);
+                const logs = await res.json();
+                const tbody = document.getElementById("whatsapp-curso-logs-list");
+                tbody.innerHTML = "";
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay registros de envíos.</td></tr>';
+                    return;
+                }
+                logs.forEach(l => {
+                    const fecha = new Date(l.fecha_envio).toLocaleString();
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><strong>${l.remitente}</strong></td>
+                            <td>${l.destinatario}</td>
+                            <td>${l.telefono}</td>
+                            <td>${l.mensaje}</td>
+                            <td>${l.tipo}</td>
+                            <td>${fecha}</td>
+                            <td><span style="color:#27ae60; font-weight:bold;">${l.estado}</span></td>
+                        </tr>
+                    `;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function enviarComunicadoCurso() {
+            const curso = document.getElementById("whatsapp-curso-select").value;
+            const mensaje = document.getElementById("whatsapp-curso-mensaje").value.trim();
+            if (!curso) { alert("Seleccione un curso"); return; }
+            if (!mensaje) { alert("Escriba el comunicado"); return; }
+            try {
+                const res = await apiFetch(`${API_URL}/whatsapp/comunicado-curso`, {
+                    method: "POST",
+                    body: JSON.stringify({ curso, mensaje })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    alert(data.message || "Comunicado enviado exitosamente");
+                    document.getElementById("whatsapp-curso-mensaje").value = "";
+                    cargarWhatsappCursoLogs();
+                } else {
+                    alert("Error al enviar comunicado");
+                }
+            } catch(e) { alert("Error de conexión"); }
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            cargarPendientes();
+        });
+    </script>
+</body>
+</html>

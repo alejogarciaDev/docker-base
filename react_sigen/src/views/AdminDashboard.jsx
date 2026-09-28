@@ -160,21 +160,37 @@ export default function AdminDashboard() {
 
             // 2. Registro centralizado en Supabase
             try {
-                await fetch(`${SUPABASE_URL}/rest/v1/alumnos`, {
+                const roleObj = roles.find(r => r.id === parseInt(newRole));
+                const roleName = (roleObj ? roleObj.name : '').toLowerCase();
+                const isStudent = roleName === 'alumno';
+                const schoolId = parseInt(selectedSchoolId || localStorage.getItem("selected_school_id") || "2");
+                const targetTable = isStudent ? 'alumnos' : `perfiles_escuela_${schoolId}`;
+
+                const payload = isStudent ? {
+                    nombre_completo: `${newNombre} ${newApellido}`.trim() || newEmail.split('@')[0],
+                    apellido: newApellido,
+                    dni: newDni,
+                    correo_electronico: newEmail,
+                    contrasena: newPasswordUser,
+                    escuela_id: schoolId
+                } : {
+                    nombre_completo: `${newNombre} ${newApellido}`.trim() || newEmail.split('@')[0],
+                    correo_electronico: newEmail,
+                    contrasena: newPasswordUser,
+                    dni: newDni,
+                    rol: roleObj ? roleObj.name : 'panol'
+                };
+
+                const supaServiceKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFqcWNpYnBrYWZ0ZXlja2V2a2J1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MTcwOTUyOCwiZXhwIjoyMDk3Mjg1NTI4fQ.eJpUsudaoJwRADKHSKpoV1G2-qNt9HzLpHSA-W8OnHo";
+                await fetch(`${SUPABASE_URL}/rest/v1/${targetTable}`, {
                     method: "POST",
                     headers: {
-                        "apikey": SUPABASE_ANON_KEY,
-                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+                        "apikey": supaServiceKey,
+                        "Authorization": `Bearer ${supaServiceKey}`,
                         "Content-Type": "application/json",
                         "Prefer": "return=minimal"
                     },
-                    body: JSON.stringify({
-                        nombre: newNombre,
-                        apellido: newApellido,
-                        dni: newDni,
-                        correo_electronico: newEmail,
-                        rol: parseInt(newRole)
-                    })
+                    body: JSON.stringify(payload)
                 });
             } catch (supErr) {
                 console.warn("Fallo sincronización Supabase:", supErr);
@@ -569,11 +585,14 @@ export default function AdminDashboard() {
                                     <input type="password" className="profile-input" style={{ flex: 1 }} placeholder="Contraseña" value={newPasswordUser} onChange={e => setNewPasswordUser(e.target.value)} required />
                                     <select className="profile-input" style={{ flex: 1 }} value={newRole} onChange={e => setNewRole(e.target.value)} required>
                                         <option value="">Seleccionar rol</option>
-                                        {roles.map(r => (
+                                        {roles.filter(r => r.name !== "alumno").map(r => (
                                             <option key={r.id} value={r.id}>{r.name}</option>
                                         ))}
                                     </select>
-                                    <button type="submit" className="profile-btn-primary" style={{ flex: 1, minWidth: "140px" }}>➕ Crear Usuario</button>
+                                    <button type="submit" className="profile-btn-primary" style={{ flex: 1, minWidth: "140px" }}>➕ Crear Personal</button>
+                                </div>
+                                <div style={{ marginTop: "8px", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                                    ℹ️ El alta, pre-registro y gestión de alumnos se realiza exclusivamente desde el <strong>Dashboard de Secretaría</strong>.
                                 </div>
                             </form>
                         </div>
@@ -585,11 +604,10 @@ export default function AdminDashboard() {
                             
                             <div className="campus-tabs" style={{ marginBottom: "20px", fontSize: "0.85rem", background: "rgba(0,0,0,0.15)", padding: "4px", borderRadius: "8px" }}>
                                 <button className={roleFilter === "todos" ? "active" : ""} onClick={() => setRoleFilter("todos")}>Todos</button>
-                                <button className={roleFilter === "4" ? "active" : ""} onClick={() => setRoleFilter("4")}>🎓 Alumnos</button>
+                                <button className={roleFilter === "9" || roleFilter === "1" ? "active" : ""} onClick={() => setRoleFilter("9")}>🏛️ Secretaría</button>
                                 <button className={roleFilter === "5" ? "active" : ""} onClick={() => setRoleFilter("5")}>👨‍🏫 Profesores</button>
                                 <button className={roleFilter === "3" ? "active" : ""} onClick={() => setRoleFilter("3")}>📋 Preceptores</button>
                                 <button className={roleFilter === "2" ? "active" : ""} onClick={() => setRoleFilter("2")}>🔧 Pañol</button>
-                                <button className={roleFilter === "1" ? "active" : ""} onClick={() => setRoleFilter("1")}>📁 Oficina Alumnos</button>
                                 <button className={roleFilter === "6" ? "active" : ""} onClick={() => setRoleFilter("6")}>⚙️ Admins</button>
                             </div>
 

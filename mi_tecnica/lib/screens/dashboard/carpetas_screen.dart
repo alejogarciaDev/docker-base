@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:url_launcher/url_launcher.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/api/api_client.dart';
+import '../../core/theme/school_theme.dart';
 import '../drive/file_preview_screen.dart';
 
 class CarpetasScreen extends StatefulWidget {
@@ -168,11 +169,19 @@ class _CarpetasScreenState extends State<CarpetasScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF3F4F6),
+      backgroundColor: isDark ? SchoolTheme.bgDark : const Color(0xFFF3F4F6),
       appBar: AppBar(
-        backgroundColor: primaryColor,
+        backgroundColor: isDark ? SchoolTheme.surfaceDark : primaryColor,
         foregroundColor: Colors.white,
-        title: const Text('Mis Archivos', style: TextStyle(fontWeight: FontWeight.bold)),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            color: isDark ? SchoolTheme.borderSubtle : Colors.black12,
+            height: 1,
+          ),
+        ),
+        title: const Text('Mis Archivos (Drive)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -180,68 +189,127 @@ class _CarpetasScreenState extends State<CarpetasScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: auth.getSecondaryColor(),
-        foregroundColor: Colors.black87,
-        onPressed: () => _showCreateFolderDialog(primaryColor),
-        child: const Icon(Icons.create_new_folder_rounded),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: SchoolTheme.bottomInset(context) > 0 ? 8 : 0),
+        child: FloatingActionButton(
+          backgroundColor: SchoolTheme.electricBlue,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          onPressed: () => _showCreateFolderDialog(primaryColor),
+          child: const Icon(Icons.create_new_folder_rounded),
+        ),
       ),
-      body: _isLoadingFolders
-          ? Center(child: CircularProgressIndicator(color: primaryColor))
-          : _myFolders.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No hay carpetas. Creá una para subir tus archivos.',
-                    style: TextStyle(color: Colors.grey),
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: _isLoadingFolders
+            ? Center(child: CircularProgressIndicator(color: isDark ? SchoolTheme.electricCyan : primaryColor))
+            : _myFolders.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.cloud_queue_rounded,
+                          size: 54,
+                          color: isDark ? Colors.white24 : Colors.grey.withOpacity(0.4),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No hay carpetas. Creá una para subir tus archivos.',
+                          style: TextStyle(
+                            color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.only(
+                      left: 16.0,
+                      right: 16.0,
+                      top: 16.0,
+                      bottom: SchoolTheme.safeBottomPadding(context, extra: 84),
+                    ),
+                    itemCount: _myFolders.length,
+                    itemBuilder: (context, index) {
+                      final folder = Map<String, dynamic>.from(_myFolders[index]);
+                      return _buildFolderCard(folder, primaryColor);
+                    },
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16.0),
-                  itemCount: _myFolders.length,
-                  itemBuilder: (context, index) {
-                    final folder = Map<String, dynamic>.from(_myFolders[index]);
-                    return _buildFolderCard(folder, primaryColor);
-                  },
-                ),
+      ),
     );
   }
 
   Widget _buildFolderCard(Map<String, dynamic> folder, Color primaryColor) {
     final name = folder['name'] as String;
     final List<dynamic> files = folder['files'] ?? [];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Card(
-      color: Theme.of(context).cardColor,
-      elevation: 1,
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      decoration: SchoolTheme.cardDecoration(isDark: isDark),
       child: ExpansionTile(
-        leading: const Icon(Icons.folder_rounded, color: Colors.amber, size: 36),
-        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text('${files.length} archivos', style: const TextStyle(fontSize: 12)),
+        shape: const RoundedRectangleBorder(side: BorderSide.none),
+        collapsedShape: const RoundedRectangleBorder(side: BorderSide.none),
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.amber.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.folder_rounded, color: Colors.amber, size: 24),
+        ),
+        title: Text(
+          name,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+          ),
+        ),
+        subtitle: Text(
+          '${files.length} archivos',
+          style: TextStyle(
+            fontSize: 12,
+            color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+          ),
+        ),
         trailing: IconButton(
-          icon: Icon(Icons.upload_file_rounded, color: primaryColor),
+          icon: Icon(Icons.upload_file_rounded, color: isDark ? SchoolTheme.electricCyan : primaryColor),
           onPressed: () => _pickAndUploadFile(folder, primaryColor),
           tooltip: 'Subir archivo',
         ),
         children: [
           if (files.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12.0),
-              child: Text('Esta carpeta está vacía.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14.0),
+              child: Text(
+                'Esta carpeta está vacía.',
+                style: TextStyle(
+                  color: isDark ? SchoolTheme.textMuted : Colors.grey,
+                  fontSize: 13,
+                ),
+              ),
             )
           else
             ...files.map((fileMap) {
               final fileName = fileMap is Map ? (fileMap['name'] as String? ?? '') : fileMap.toString();
               final fileUrl = fileMap is Map ? (fileMap['url'] as String? ?? '') : '';
               return ListTile(
-                leading: const Icon(Icons.insert_drive_file_rounded, color: Colors.blueGrey),
-                title: Text(fileName, style: const TextStyle(fontSize: 14)),
+                leading: const Icon(Icons.insert_drive_file_rounded, color: SchoolTheme.electricCyan, size: 20),
+                title: Text(
+                  fileName,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                  ),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.remove_red_eye_rounded, color: Colors.blueGrey),
+                      icon: const Icon(Icons.remove_red_eye_rounded, size: 20),
+                      color: isDark ? SchoolTheme.textSecondary : Colors.blueGrey,
                       onPressed: () {
                         if (fileUrl.isNotEmpty) {
                           Navigator.push(
@@ -258,7 +326,8 @@ class _CarpetasScreenState extends State<CarpetasScreen> {
                       tooltip: 'Previsualizar',
                     ),
                     IconButton(
-                      icon: const Icon(Icons.download_rounded),
+                      icon: const Icon(Icons.download_rounded, size: 20),
+                      color: isDark ? SchoolTheme.textSecondary : Colors.blueGrey,
                       onPressed: () async {
                         if (fileUrl.isNotEmpty) {
                           final uri = Uri.parse(fileUrl);

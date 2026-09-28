@@ -170,8 +170,22 @@
 
         /* Form Controls */
         .form-group {
-            margin-bottom: 20px;
+            margin-bottom: 22px;
             position: relative;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.7);
+            letter-spacing: 0.5px;
+            transition: color 0.3s ease;
+        }
+
+        .form-group:focus-within label {
+            color: var(--accent-color);
         }
 
         /* Icon Container inside Input */
@@ -179,60 +193,74 @@
             position: relative;
             display: flex;
             align-items: center;
+            width: 100%;
         }
 
         .input-icon-left {
             position: absolute;
             left: 16px;
-            color: var(--accent-color); /* Iconos dorados siempre como en la app */
+            color: rgba(255, 255, 255, 0.5);
             display: flex;
             align-items: center;
+            justify-content: center;
             pointer-events: none;
-            transition: color 0.3s;
+            z-index: 3;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         .input-icon-right {
             position: absolute;
             right: 16px;
-            color: var(--text-muted);
+            color: rgba(255, 255, 255, 0.5);
             display: flex;
             align-items: center;
+            justify-content: center;
             cursor: pointer;
             background: none;
             border: none;
-            padding: 0;
-            transition: color 0.3s;
+            padding: 4px;
+            z-index: 3;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
         .input-icon-right:hover {
             color: #ffffff;
+            transform: scale(1.1);
         }
 
         .form-control {
             width: 100%;
-            background: rgba(7, 11, 19, 0.4);
-            border: 1px solid var(--input-border);
-            border-radius: 14px;
-            padding: 16px 48px 16px 48px; /* Espacio para iconos izquierdo y derecho */
-            color: var(--text-color);
+            background: rgba(15, 23, 42, 0.5);
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 16px 48px 16px 52px !important; /* Strict 52px left padding guarantees ZERO overlap */
+            color: #ffffff;
             font-family: inherit;
             font-size: 0.95rem;
-            transition: all 0.3s ease;
+            box-sizing: border-box;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        /* Estilo especial para la contraseña */
-        .form-group-password .form-control {
-            padding-right: 48px; /* Espacio para el ojo de contraseña a la derecha */
+        .form-control::placeholder {
+            color: rgba(255, 255, 255, 0.35);
+            transition: color 0.3s ease, transform 0.3s ease;
+        }
+
+        .form-control:focus::placeholder {
+            color: rgba(255, 255, 255, 0.2);
+            transform: translateX(4px);
         }
 
         .form-control:focus {
             outline: none;
             border-color: var(--accent-color);
-            background: rgba(7, 11, 19, 0.6);
-            box-shadow: 0 0 0 3px rgba(243, 156, 18, 0.15);
+            background: rgba(15, 23, 42, 0.8);
+            box-shadow: 0 0 20px rgba(243, 156, 18, 0.2), inset 0 0 10px rgba(243, 156, 18, 0.05);
+            transform: translateY(-1px);
         }
 
-        .form-control:focus ~ .input-icon-left {
+        .input-icon-wrapper:focus-within .input-icon-left {
             color: var(--accent-color);
+            transform: scale(1.15);
         }
 
         /* Etiqueta flotante para simular la app */

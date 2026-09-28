@@ -8,6 +8,11 @@
     <link rel="shortcut icon" href="media/imagen.ico" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="js/config.js"></script>
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .campus-tabs button.active { background: var(--primary-color) !important; }
+    </style>
 </head>
 
 <body class="page">
@@ -31,51 +36,134 @@
 
             <section class="admin-section">
                 <h2>Panel del Profesor</h2>
-                <p style="text-align:center; color: #94a3b8;">
-                    Solicite herramientas y gestione sus pedidos activos
-                </p>
-            </section>
-
-            <section class="admin-section">
-                <h3>Solicitar herramientas</h3>
-
-                <div class="form-group">
-                    <select id="categoria"></select>
-                    <input type="number" id="cantidad" min="1" value="1">
-                    <button onclick="pedirHerramientas()">Solicitar</button>
+                <div class="campus-tabs" style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; justify-content:center;">
+                    <button class="active" onclick="activarTab('panol', this)" style="padding:10px 18px; border:none; border-radius:5px; cursor:pointer; background:#555; color:#fff;">Pañol de Herramientas</button>
+                    <button onclick="activarTab('materias', this)" style="padding:10px 18px; border:none; border-radius:5px; cursor:pointer; background:#555; color:#fff;">Mis Materias</button>
+                    <button onclick="activarTab('calificaciones', this)" style="padding:10px 18px; border:none; border-radius:5px; cursor:pointer; background:#555; color:#fff;">Cargar Calificaciones</button>
+                    <button onclick="activarTab('rendimiento', this)" style="padding:10px 18px; border:none; border-radius:5px; cursor:pointer; background:#555; color:#fff;">Rendimiento</button>
                 </div>
-
-                <p id="mensaje"></p>
             </section>
 
-            <section class="admin-section">
-                <h3>Mis Pedidos (En proceso)</h3>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>ID Pedido</th>
-                            <th>Estado</th>
-                            <th>Detalle</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabla-pedidos"></tbody>
-                </table>
-            </section>
+            <!-- TAB PAÑOL -->
+            <div id="tab-panol" class="tab-content active">
+                <section class="admin-section">
+                    <h3>Solicitar herramientas</h3>
+                    <div class="form-group">
+                        <select id="categoria"></select>
+                        <input type="number" id="cantidad" min="1" value="1" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                        <button onclick="pedirHerramientas()">Solicitar</button>
+                    </div>
+                    <p id="mensaje"></p>
+                </section>
 
-            <section class="admin-section">
-                <h3>Mis herramientas en uso</h3>
+                <section class="admin-section">
+                    <h3>Mis Pedidos (En proceso)</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID Pedido</th>
+                                <th>Estado</th>
+                                <th>Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-pedidos"></tbody>
+                    </table>
+                </section>
 
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Herramienta</th>
-                            <th>Categoría</th>
-                            <th>Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabla-activos"></tbody>
-                </table>
-            </section>
+                <section class="admin-section">
+                    <h3>Mis herramientas en uso</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Herramienta</th>
+                                <th>Categoría</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-activos"></tbody>
+                    </table>
+                </section>
+            </div>
+
+            <!-- TAB MATERIAS -->
+            <div id="tab-materias" class="tab-content">
+                <section class="admin-section">
+                    <h3>Mis Asignaturas / Materias</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Curso / Año</th>
+                                <th>Tipo</th>
+                                <th>Horarios</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mis-materias-list">
+                            <tr><td colspan="4" style="text-align:center;">Cargando mis materias...</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+
+            <!-- TAB CALIFICACIONES -->
+            <div id="tab-calificaciones" class="tab-content">
+                <section class="admin-section">
+                    <h3>Cargar Calificaciones Académicas</h3>
+                    <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
+                        <select id="select-materia" onchange="cargarAlumnosMateria()" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                            <option value="">Seleccionar Materia</option>
+                        </select>
+                        <select id="select-periodo" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                            <option value="1° Trimestre">1° Trimestre</option>
+                            <option value="2° Trimestre">2° Trimestre</option>
+                            <option value="3° Trimestre">3° Trimestre</option>
+                            <option value="Final">Nota Final</option>
+                        </select>
+                    </div>
+                    
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Alumno</th>
+                                <th>DNI / Legajo</th>
+                                <th>Nota Actual</th>
+                                <th>Nueva Nota</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alumnos-nota-list">
+                            <tr><td colspan="5" style="text-align:center;">Seleccione una materia primero.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+
+            <!-- TAB RENDIMIENTO -->
+            <div id="tab-rendimiento" class="tab-content">
+                <section class="admin-section">
+                    <h3>Reporte de Rendimiento General</h3>
+                    <div style="margin-bottom:20px;">
+                        <select id="select-materia-reporte" onchange="verReporteRendimiento()" style="padding:8px; border-radius:4px; background:#222; color:#fff; border:1px solid #555;">
+                            <option value="">Seleccionar Materia</option>
+                        </select>
+                    </div>
+                    <div id="reporte-container" style="display:none; background:#222; padding:20px; border-radius:8px;">
+                        <p><strong>Promedio General:</strong> <span id="rep-promedio" style="font-size:1.5rem; color:var(--secondary-color);">0.0</span></p>
+                        <p><strong>Total Calificaciones Aprobadas:</strong> <span id="rep-total">0</span></p>
+                        <p><strong>Porcentaje Aprobados:</strong> <span id="rep-tasa-aprobacion">0%</span></p>
+                        <div style="display:flex; gap:10px; margin-top:15px;">
+                            <div style="background:#27ae60; padding:10px; border-radius:4px; flex:1; text-align:center;">
+                                <h4>Aprobados (>= 7)</h4>
+                                <span id="rep-aprobados" style="font-size:1.5rem; font-weight:bold;">0</span>
+                            </div>
+                            <div style="background:#c0392b; padding:10px; border-radius:4px; flex:1; text-align:center;">
+                                <h4>Desaprobados (&lt; 7)</h4>
+                                <span id="rep-desaprobados" style="font-size:1.5rem; font-weight:bold;">0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
         </main>
 
@@ -376,6 +464,169 @@
                 console.error(err);
             }
         }
+        // ================= TABS Y FUNCIONES ACADÉMICAS =================
+        function activarTab(tabId, btn) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.campus-tabs button').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+            btn.classList.add('active');
+            if (tabId === 'materias') cargarMisMaterias();
+            if (tabId === 'calificaciones') cargarSelectMaterias();
+            if (tabId === 'rendimiento') cargarSelectMateriasReporte();
+        }
+
+        async function cargarMisMaterias() {
+            try {
+                const res = await fetch(`${API}/materias/`, { headers: getAuthHeaders() });
+                const materias = await res.json();
+                const tbody = document.getElementById("mis-materias-list");
+                tbody.innerHTML = "";
+                if (materias.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No tiene materias asignadas.</td></tr>';
+                    return;
+                }
+                for (const m of materias) {
+                    // Fetch schedules for each subject
+                    const hRes = await fetch(`${API}/horarios/materia/${m.id}`, { headers: getAuthHeaders() });
+                    const horarios = await hRes.json();
+                    let schedulesHTML = horarios.map(h => `${h.dia_semana} ${h.hora_inicio}-${h.hora_fin} (${h.aula || ''})`).join("<br>") || 'Sin horario asignado';
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><strong>${m.nombre}</strong></td>
+                            <td>${m.curso || 'Sin curso'}</td>
+                            <td>${m.tipo}</td>
+                            <td>${schedulesHTML}</td>
+                        </tr>
+                    `;
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarSelectMaterias() {
+            try {
+                const res = await fetch(`${API}/materias/`, { headers: getAuthHeaders() });
+                const materias = await res.json();
+                const select = document.getElementById("select-materia");
+                select.innerHTML = '<option value="">Seleccionar Materia</option>';
+                materias.forEach(m => {
+                    select.innerHTML += `<option value="${m.id}">${m.nombre} (${m.curso || ''})</option>`;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarSelectMateriasReporte() {
+            try {
+                const res = await fetch(`${API}/materias/`, { headers: getAuthHeaders() });
+                const materias = await res.json();
+                const select = document.getElementById("select-materia-reporte");
+                select.innerHTML = '<option value="">Seleccionar Materia</option>';
+                materias.forEach(m => {
+                    select.innerHTML += `<option value="${m.id}">${m.nombre} (${m.curso || ''})</option>`;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarAlumnosMateria() {
+            const materiaId = document.getElementById("select-materia").value;
+            const periodo = document.getElementById("select-periodo").value;
+            const tbody = document.getElementById("alumnos-nota-list");
+            if (!materiaId) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Seleccione una materia primero.</td></tr>';
+                return;
+            }
+            try {
+                // First get students
+                const matRes = await fetch(`${API}/materias/`, { headers: getAuthHeaders() });
+                const materias = await matRes.json();
+                const currentMat = materias.find(m => m.id == materiaId);
+                if (!currentMat) return;
+
+                // Load all students
+                const alRes = await fetch(`${API}/alumnos?anio=2026`, { headers: getAuthHeaders() });
+                const alumnos = await alRes.json();
+                
+                // Filter by course of this materia
+                const filteredAlumnos = alumnos.filter(a => a.historial.some(h => h.curso === currentMat.curso));
+                
+                // Get existing grades for this subject
+                const grRes = await fetch(`${API}/calificaciones/materia/${materiaId}`, { headers: getAuthHeaders() });
+                const grades = await grRes.json();
+                
+                tbody.innerHTML = "";
+                if (filteredAlumnos.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No hay alumnos inscriptos en este curso.</td></tr>';
+                    return;
+                }
+
+                filteredAlumnos.forEach(a => {
+                    // find current grade for student & period
+                    const gradeObj = grades.find(g => g.alumno_id == a.id && g.periodo === periodo);
+                    const currentGrade = gradeObj ? gradeObj.nota : '-';
+                    const aprobadoText = gradeObj ? (gradeObj.aprobado_preceptor ? ' (Aprobado)' : ' (Pendiente Aprobación)') : '';
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><strong>${a.nombre} ${a.apellido}</strong></td>
+                            <td>DNI: ${a.dni || ''} | Legajo: ${a.legajo || ''}</td>
+                            <td><strong>${currentGrade}</strong>${aprobadoText}</td>
+                            <td>
+                                <input type="number" id="nota-input-${a.id}" min="1" max="10" step="0.5" style="width:60px; padding:4px; background:#222; color:#fff; border:1px solid #555; border-radius:4px;">
+                            </td>
+                            <td>
+                                <button onclick="cargarNota(${a.id}, ${materiaId})" class="btn-action" style="background:var(--primary-color); border:none; color:white; padding:4px 8px; border-radius:4px; cursor:pointer;">Guardar</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarNota(alumnoId, materiaId) {
+            const input = document.getElementById(`nota-input-${alumnoId}`);
+            const nota = parseFloat(input.value);
+            const periodo = document.getElementById("select-periodo").value;
+            if (isNaN(nota) || nota < 1 || nota > 10) {
+                alert("Ingrese una nota válida entre 1 y 10");
+                return;
+            }
+            try {
+                const res = await fetch(`${API}/calificaciones/cargar`, {
+                    method: "POST",
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({
+                        alumno_id: alumnoId,
+                        materia_id: materiaId,
+                        periodo: periodo,
+                        nota: nota
+                    })
+                });
+                if (res.ok) {
+                    alert("Calificación registrada. Pendiente de aprobación por preceptor.");
+                    cargarAlumnosMateria();
+                } else {
+                    alert("Error al guardar la nota.");
+                }
+            } catch(e) { alert("Error de red"); }
+        }
+
+        async function verReporteRendimiento() {
+            const materiaId = document.getElementById("select-materia-reporte").value;
+            const container = document.getElementById("reporte-container");
+            if (!materiaId) {
+                container.style.display = "none";
+                return;
+            }
+            try {
+                const res = await fetch(`${API}/calificaciones/rendimiento/${materiaId}`, { headers: getAuthHeaders() });
+                const stats = await res.json();
+                container.style.display = "block";
+                document.getElementById("rep-promedio").textContent = stats.promedio;
+                document.getElementById("rep-total").textContent = stats.total_notes || stats.total_notas;
+                document.getElementById("rep-tasa-aprobacion").textContent = stats.tasa_aprobacion + "%";
+                document.getElementById("rep-aprobados").textContent = stats.aprobados;
+                document.getElementById("rep-desaprobados").textContent = stats.desaprobados;
+            } catch(e) { console.error(e); }
+        }
+        // ==============================================================
 
     </script>
 

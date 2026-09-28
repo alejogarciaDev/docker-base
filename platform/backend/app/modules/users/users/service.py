@@ -3,7 +3,14 @@ from .models import User
 from . import schemas
 
 def get_users(db: Session):
-    return db.query(User).all()
+    users = db.query(User).all()
+    for u in users:
+        if not u.dni:
+            alum = db.query(Alumno).filter((Alumno.user_id == u.id) | ((Alumno.dni != None) & (Alumno.dni == u.dni))).first()
+            if alum and alum.dni:
+                u.dni = alum.dni
+                db.commit()
+    return users
 
 def get_user_by_id(db: Session, user_id: int):
     return db.query(User).filter(User.id == user_id).first()
@@ -14,7 +21,15 @@ def get_user_by_email(db: Session, email: str):
 from app.modules.users.permissions.models import Permission
 from app.modules.academico.alumnos.models import Alumno
 
+from app.core.security import hash_password
+
 def _sync_user_dashboards(db: Session, user: User, dashboards: list[str]):
+    # Si el usuario es alumno, solo puede tener alumno y perfil
+    if user.role and user.role.name == "alumno":
+        dashboards = [d for d in dashboards if d in ("alumno", "perfil")]
+        if not dashboards:
+            dashboards = ["alumno"]
+
     user.permissions = [] # Clear existing
     for d in dashboards:
         perm_name = f"dashboard:{d}"
@@ -29,8 +44,10 @@ def create_user(db: Session, data: schemas.UserCreate):
     from app.core.school_config import get_school_config
     from app.modules.schools.models import School
     cfg = get_school_config()
-    school = db.query(School).filter(School.domain == cfg.domain).first()
-    active_school_id = school.id if school else 1
+    school = db.query(School).filter((School.domain == cfg.domain) | (School.name == cfg.name)).first()
+    if not school:
+        school = db.query(School).first()
+    active_school_id = school.id if school else 2
     
     from app.modules.users.roles.models import Role
     role = db.query(Role).filter(Role.id == data.role_id).first()
@@ -38,11 +55,21 @@ def create_user(db: Session, data: schemas.UserCreate):
 
     supabase_uid = None
     try:
-        supabase_uid = create_supabase_user(data.email, data.password, name=data.name, school_id=active_school_id, role=role_name)
+        supabase_uid = create_supabase_user(data.email, data.password, name=data.name, school_id=active_school_id, role=role_name, dni=data.dni)
     except Exception as e:
         print(f"Supabase user creation failed (non-fatal): {e}")
 
-    user = User(name=data.name, email=data.email, password=data.password, role_id=data.role_id, supabase_uid=supabase_uid)
+    hashed_pwd = hash_password(data.password)
+    user = User(
+        name=data.name, 
+        email=data.email, 
+        password=hashed_pwd, 
+        role_id=data.role_id, 
+        supabase_uid=supabase_uid, 
+        dni=data.dni,
+        account_status="ACTIVA",
+        must_change_password=False
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -79,14 +106,32 @@ def create_user(db: Session, data: schemas.UserCreate):
                 profesor.tipo = data.tipo
         db.commit()
 
-    if data.dni:
-        # Link to Oficina de Alumnos
-        alumno = db.query(Alumno).filter(Alumno.dni == data.dni).first()
+    # Auto-create Alumno in Oficina de Alumnos ONLY if role is explicitly 'alumno'
+    if role and role.name and role.name.lower() == "alumno":
+        dni_val = data.dni or f"A-{user.id}"
+        alumno = db.query(Alumno).filter(Alumno.user_id == user.id).first()
+        if not alumno and data.dni:
+            alumno = db.query(Alumno).filter(Alumno.dni == data.dni).first()
+            
+        parts = data.name.split(" ", 1)
+        nombre = parts[0]
+        apellido = parts[1] if len(parts) > 1 else "Estudiante"
+        
         if not alumno:
-            alumno = Alumno(dni=data.dni, user_id=user.id)
+            alumno = Alumno(
+                dni=dni_val,
+                nombre=nombre,
+                apellido=apellido,
+                user_id=user.id,
+                estado="Activo"
+            )
             db.add(alumno)
         else:
             alumno.user_id = user.id
+            alumno.nombre = nombre
+            alumno.apellido = apellido
+            if data.dni:
+                alumno.dni = data.dni
         db.commit()
 
     return user
@@ -123,10 +168,12 @@ def update_user(db: Session, user_id: int, data: schemas.UserUpdate):
         user.name = data.name
     if data.email is not None:
         user.email = data.email
-    if data.password is not None:
-        user.password = data.password
+    if data.password is not None and data.password.strip():
+        user.password = hash_password(data.password.strip())
     if data.role_id is not None:
         user.role_id = data.role_id
+    if data.dni is not None:
+        user.dni = data.dni
         
     if data.dashboards is not None:
         _sync_user_dashboards(db, user, data.dashboards)
@@ -155,13 +202,32 @@ def update_user(db: Session, user_id: int, data: schemas.UserUpdate):
             if data.tipo is not None:
                 profesor.tipo = data.tipo
 
-    if data.dni is not None:
-        alumno = db.query(Alumno).filter(Alumno.dni == data.dni).first()
+    # Auto-update Alumno on update_user
+    if (role and role.name == "alumno") or data.dni is not None:
+        dni_val = data.dni or user.dni or f"A-{user.id}"
+        alumno = db.query(Alumno).filter(Alumno.user_id == user.id).first()
+        if not alumno and dni_val:
+            alumno = db.query(Alumno).filter(Alumno.dni == dni_val).first()
+            
+        parts = user.name.split(" ", 1)
+        nombre = parts[0]
+        apellido = parts[1] if len(parts) > 1 else "Estudiante"
+        
         if not alumno:
-            alumno = Alumno(dni=data.dni, user_id=user.id)
+            alumno = Alumno(
+                dni=dni_val,
+                nombre=nombre,
+                apellido=apellido,
+                user_id=user.id,
+                estado="Activo"
+            )
             db.add(alumno)
         else:
             alumno.user_id = user.id
+            alumno.nombre = nombre
+            alumno.apellido = apellido
+            if data.dni is not None:
+                alumno.dni = data.dni
 
     db.commit()
     db.refresh(user)

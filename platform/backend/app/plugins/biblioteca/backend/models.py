@@ -20,6 +20,7 @@ class PrestamoLibro(Base):
     fecha_prestamo = Column(String, nullable=False)  # ISO string or date
     fecha_devolucion = Column(String, nullable=True)
     devuelto = Column(Boolean, default=False)
+    estado = Column(String, default="solicitado")  # "solicitado", "listo_para_retirar", "prestado", "devuelto"
 
     libro = relationship("Libro")
     user = relationship("User")

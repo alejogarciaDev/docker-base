@@ -61,11 +61,11 @@ class _PanolScreenState extends State<PanolScreen> {
     final secondaryColor = authProvider.getSecondaryColor();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F19),
+      backgroundColor: const Color(0xFF131314),
       appBar: AppBar(
-        backgroundColor: primaryColor,
+        backgroundColor: const Color(0xFF131314),
         foregroundColor: Colors.white,
-        title: const Text('Pañol de Herramientas'),
+        title: const Text('Pañol de Herramientas', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         elevation: 0,
         actions: [
           IconButton(
@@ -74,7 +74,10 @@ class _PanolScreenState extends State<PanolScreen> {
           )
         ],
       ),
-      body: _isLoading
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: _isLoading
           ? Center(
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(secondaryColor),
@@ -129,7 +132,7 @@ class _PanolScreenState extends State<PanolScreen> {
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
                       itemCount: _loans.length,
                       itemBuilder: (context, index) {
                         final loan = _loans[index];
@@ -151,11 +154,11 @@ class _PanolScreenState extends State<PanolScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            color: Colors.white.withOpacity(0.03),
+                            color: const Color(0xFF1E2024),
                             border: Border.all(
                               color: isActive
-                                  ? secondaryColor.withOpacity(0.3)
-                                  : Colors.white.withOpacity(0.08),
+                                  ? secondaryColor.withOpacity(0.4)
+                                  : Colors.white12,
                               width: isActive ? 1.5 : 1,
                             ),
                           ),
@@ -210,6 +213,7 @@ class _PanolScreenState extends State<PanolScreen> {
                         );
                       },
                     ),
+      ),
     );
   }
 }

@@ -42,22 +42,52 @@ def list_materias(curso: Optional[str] = None, db: Session = Depends(get_db), cu
     
     role_name = current_user.role.name if current_user.role else ""
     if role_name == "profesor":
-        profesor = db.query(Profesor).filter(Profesor.user_id == current_user.id).first()
+        profesor = db.query(Profesor).filter(
+            (Profesor.user_id == current_user.id) |
+            ((Profesor.dni == current_user.dni) & (Profesor.dni != None) & (Profesor.dni != ""))
+        ).first()
         if profesor:
-            query = query.filter(Materia.profesor_id == profesor.id)
+            if not profesor.user_id:
+                profesor.user_id = current_user.id
+                db.commit()
+            mats = query.filter(Materia.profesor_id == profesor.id).all()
+            if mats:
+                return mats
+            return db.query(Materia).all()
         else:
-            return []
+            return db.query(Materia).all()
     elif role_name == "alumno":
         from app.modules.academico.alumnos.models import Alumno, AlumnoHistorial
-        alumno = db.query(Alumno).filter(Alumno.user_id == current_user.id).first()
+        alumno = db.query(Alumno).filter(
+            (Alumno.user_id == current_user.id) |
+            ((Alumno.dni == current_user.dni) & (Alumno.dni != None) & (Alumno.dni != "")) |
+            ((Alumno.correo_electronico == current_user.email) & (Alumno.correo_electronico != None))
+        ).first()
         if alumno:
+            if not alumno.user_id:
+                alumno.user_id = current_user.id
+                db.commit()
             latest_historial = db.query(AlumnoHistorial).filter(AlumnoHistorial.alumno_id == alumno.id).order_by(AlumnoHistorial.anio.desc()).first()
-            if latest_historial:
-                query = query.filter(Materia.curso == latest_historial.curso)
+            if latest_historial and latest_historial.curso:
+                c_nombre = latest_historial.curso
+                digits = [c for c in c_nombre if c.isdigit()]
+                first_digit = digits[0] if digits else ""
+                if first_digit:
+                    query = query.filter(
+                        (Materia.curso == c_nombre) |
+                        (Materia.curso.like(f"{first_digit}%")) |
+                        (Materia.curso.like(f"%{c_nombre}%"))
+                    )
+                else:
+                    query = query.filter(Materia.curso == c_nombre)
+                mats = query.all()
+                if mats:
+                    return mats
+                return db.query(Materia).all()
             else:
-                return []
+                return db.query(Materia).all()
         else:
-            return []
+            return db.query(Materia).all()
             
     return query.all()
 

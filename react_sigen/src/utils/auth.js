@@ -3,10 +3,11 @@ export function getNormalizedRole(roleVal, isDbId = false) {
     if (typeof roleVal === "string") {
         const r = roleVal.toLowerCase().trim();
         if (r === "admin" || r === "superadmin") return "admin";
+        if (r === "secretaria") return "secretaria";
         if (r === "panol" || r === "pañolero" || r === "pañol") return "panol";
         if (r === "profesor" || r === "docente") return "profesor";
         if (r === "alumno" || r === "estudiante") return "alumno";
-        if (r === "oficina_alumnos" || r === "oficina") return "oficina_alumnos";
+        if (r === "oficina_alumnos" || r === "oficina") return "secretaria";
         if (r === "bibliotecario" || r === "biblioteca") return "bibliotecario";
         if (r === "preceptor") return "preceptor";
         return r;
@@ -17,16 +18,18 @@ export function getNormalizedRole(roleVal, isDbId = false) {
         if (val === 3) return "panol";
         if (val === 4) return "profesor";
         if (val === 5) return "alumno";
-        if (val === 6) return "oficina_alumnos";
+        if (val === 6) return "secretaria"; // oficina_alumnos maps to secretaria
         if (val === 7) return "bibliotecario";
         if (val === 8) return "preceptor";
+        if (val === 9) return "secretaria";
     } else {
+        if (val === 9) return "secretaria";
         if (val === 6 || val === 0) return "admin";
         if (val === 5) return "profesor";
         if (val === 4) return "alumno";
         if (val === 3) return "preceptor";
         if (val === 2) return "panol";
-        if (val === 1) return "oficina_alumnos";
+        if (val === 1) return "secretaria";
     }
     return "";
 }
@@ -38,9 +41,7 @@ function utoa(str) {
 
 // Decodificación segura de Base64Url a Unicode
 function atou(str) {
-    // Reemplazar caracteres Base64Url por Base64 estándar
     let base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-    // Añadir relleno de caracteres '='
     while (base64.length % 4) {
         base64 += "=";
     }
@@ -58,7 +59,6 @@ export function validarTokenSeguridad() {
         const parts = token.split(".");
         if (parts.length !== 3) return null;
         
-        // Decodificación segura para caracteres UTF-8 (ñ, acentos)
         const payload = JSON.parse(atou(parts[1]));
         
         let expMs = payload.exp;
@@ -86,28 +86,45 @@ export function getPanelesAutorizadosUser(user) {
 
     const roleName = getNormalizedRole(user.role_name || user.role_id || user.role, false);
 
+    // Los alumnos son estricta y únicamente alumnos
+    if (roleName === "alumno") {
+        return [
+            { id: "alumno", name: "🎓 Campus Alumno", url: "/alumno", roles: ["alumno"] },
+            { id: "perfil", name: "👤 Mi Perfil", url: "/perfil", roles: ["alumno"] }
+        ];
+    }
+
     const allPanels = [
+        { id: "secretaria", name: "🏛️ Secretaría", url: "/secretaria", roles: ["secretaria"] },
         { id: "alumno", name: "🎓 Campus Alumno", url: "/alumno", roles: ["alumno"] },
         { id: "preceptor", name: "📋 Preceptoría", url: "/preceptor", roles: ["preceptor"] },
         { id: "profesor", name: "👨‍🏫 Panel Profesor", url: "/profesor", roles: ["profesor"] },
-        { id: "ofalumnos", name: "📁 Oficina de Alumnos", url: "/ofalumnos", roles: ["oficina_alumnos"] },
         { id: "biblioteca", name: "📚 Biblioteca Escolar", url: "/biblioteca", roles: ["alumno", "profesor", "bibliotecario"] },
         { id: "panol", name: "🔧 Pañol y Herramientas", url: "/panol", roles: ["panol"] },
-        { id: "admin", name: "⚙️ Panel Administrador", url: "/admin", roles: ["admin"] }
+        { id: "admin", name: "⚙️ Panel Administrador", url: "/admin", roles: ["admin"] },
+        { id: "perfil", name: "👤 Mi Perfil", url: "/perfil", roles: ["alumno", "profesor", "admin", "panol", "bibliotecario", "preceptor", "secretaria"] }
     ];
 
+    let userPanels = [];
     if (roleName === "admin") {
-        return allPanels;
+        // Admin NO tiene acceso al panel de Secretaría ni al Campus Alumno
+        userPanels = allPanels.filter(p => p.id !== "secretaria" && p.id !== "alumno");
+    } else if (roleName === "secretaria") {
+        userPanels = allPanels.filter(p => p.roles.includes("secretaria") || p.id === "perfil");
+    } else if (user.mis_dashboards && Array.isArray(user.mis_dashboards) && user.mis_dashboards.length > 0) {
+        userPanels = [...user.mis_dashboards];
+    } else {
+        userPanels = allPanels.filter(p => p.roles.includes(roleName));
+        if (userPanels.length === 0) {
+            userPanels = [{ id: "alumno", name: "🎓 Campus Alumno", url: "/alumno", roles: ["alumno"] }];
+        }
     }
 
-    if (user.mis_dashboards && Array.isArray(user.mis_dashboards) && user.mis_dashboards.length > 0) {
-        return user.mis_dashboards;
+    if (!userPanels.some(p => p.id === "perfil")) {
+        userPanels.push({ id: "perfil", name: "👤 Mi Perfil", url: "/perfil", roles: ["alumno", "profesor", "admin", "panol", "bibliotecario", "preceptor", "secretaria"] });
     }
 
-    const filtered = allPanels.filter(p => p.roles.includes(roleName));
-    if (filtered.length > 0) return filtered;
-
-    return [{ id: "alumno", name: "🎓 Campus Alumno", url: "/alumno", roles: ["alumno"] }];
+    return userPanels;
 }
 
 export function logoutUser() {

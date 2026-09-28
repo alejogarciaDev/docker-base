@@ -37,6 +37,13 @@
             <div class="panol-item"><input id="nuevoDni" placeholder="DNI"></div>
             <div class="panol-item"><input id="nuevoNombre" placeholder="Nombre"></div>
             <div class="panol-item"><input id="nuevoApellido" placeholder="Apellido"></div>
+            <div class="panol-item"><input id="nuevoTelefono" placeholder="Teléfono WhatsApp Alumno"></div>
+            
+            <h4 style="margin:10px 0 5px 0;">Familiar / Responsable 1</h4>
+            <div class="panol-item"><input id="famNombre1" placeholder="Nombre (ej: María)"></div>
+            <div class="panol-item"><input id="famApellido1" placeholder="Apellido"></div>
+            <div class="panol-item"><input id="famRelacion1" placeholder="Relación (ej: Madre)"></div>
+            <div class="panol-item"><input id="famTelefono1" placeholder="WhatsApp (ej: +54...)"></div>
 
             <div class="panol-item">
                 <button onclick="crearAlumno()">Crear Alumno</button>
@@ -45,14 +52,14 @@
 
         <!-- BUSCAR -->
         <section class="admin-section">
-            <h3>Buscar Alumno</h3>
+            <h3>Buscar y Editar Expediente de Alumno</h3>
 
             <div class="panol-item">
                 <input id="dniBusqueda" placeholder="DNI">
                 <button onclick="buscarAlumno()">Buscar</button>
             </div>
 
-            <div id="infoAlumno"></div>
+            <div id="infoAlumno" style="margin-top:15px;"></div>
         </section>
 
         <!-- ARCHIVOS -->
@@ -112,10 +119,8 @@
 
     // AUTH
     function getAuthHeaders() {
-        const user_id = sessionStorage.getItem("user_id");
-        const role = sessionStorage.getItem("role");
-
-        if (!user_id || !role) {
+        const token = sessionStorage.getItem("token") || localStorage.getItem("token");
+        if (!token) {
             alert("Sesión expirada");
             window.location.href = "login.html";
             throw new Error("No session");
@@ -123,61 +128,159 @@
 
         return {
             "Content-Type": "application/json",
-            "x-user-id": user_id,
-            "x-role": role,
+            "Authorization": `Bearer ${token}`,
             "bypass-tunnel-reminder": "true"
         };
     }
 
     // CREAR ALUMNO
     async function crearAlumno() {
-        const dni = nuevoDni.value;
-        const nombre = nuevoNombre.value;
-        const apellido = nuevoApellido.value;
+        const dni = document.getElementById("nuevoDni").value;
+        const nombre = document.getElementById("nuevoNombre").value;
+        const apellido = document.getElementById("nuevoApellido").value;
+        const telefono = document.getElementById("nuevoTelefono").value;
+
+        const famNombre = document.getElementById("famNombre1").value;
+        const famApellido = document.getElementById("famApellido1").value;
+        const famRelacion = document.getElementById("famRelacion1").value;
+        const famTelefono = document.getElementById("famTelefono1").value;
+
+        const familiares = [];
+        if (famNombre && famTelefono) {
+            familiares.push({
+                nombre: famNombre,
+                apellido: famApellido || "",
+                telefono: famTelefono,
+                relacion: famRelacion || "Tutor"
+            });
+        }
 
         const res = await fetch(`${API_URL}/alumnos/`, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...getAuthHeaders()
-            },
-            body: JSON.stringify({ dni, nombre, apellido })
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ dni, nombre, apellido, telefono, familiares })
         });
 
-        if (!res.ok) return alert("Error al crear");
+        if (!res.ok) return alert("Error al crear alumno");
 
-        alert("Alumno creado");
+        alert("Alumno creado exitosamente");
+        location.reload();
     }
 
     // BUSCAR ALUMNO
     async function buscarAlumno() {
-        const dni = dniBusqueda.value;
-
-        const res = await fetch(`${API_URL}/alumnos/${dni}`, {
+        const dni = document.getElementById("dniBusqueda").value;
+        const res = await fetch(`${API_URL}/alumnos/`, {
             headers: getAuthHeaders()
         });
 
-        const div = infoAlumno;
+        const div = document.getElementById("infoAlumno");
 
         if (!res.ok) {
-            div.innerHTML = "No encontrado";
+            div.innerHTML = "Error al conectar con el servidor";
             return;
         }
 
-        const data = await res.json();
+        const alumnos = await res.json();
+        const alumnoObj = alumnos.find(a => a.dni === dni);
+
+        if (!alumnoObj) {
+            div.innerHTML = "Alumno no encontrado";
+            return;
+        }
+
+        let familiaresHTML = "";
+        const familiares = alumnoObj.familiares || [];
+        familiares.forEach((f, idx) => {
+            familiaresHTML += `
+                <div style="background:#222; padding:10px; border-radius:6px; margin-top:8px;">
+                    <p style="margin:2px 0;"><strong>Familiar ${idx + 1}:</strong></p>
+                    <input type="text" id="edit-fam-nombre-${idx}" value="${f.nombre}" placeholder="Nombre" style="padding:4px; margin-right:4px;">
+                    <input type="text" id="edit-fam-apellido-${idx}" value="${f.apellido}" placeholder="Apellido" style="padding:4px; margin-right:4px;">
+                    <input type="text" id="edit-fam-relacion-${idx}" value="${f.relacion}" placeholder="Relación" style="padding:4px; margin-right:4px;">
+                    <input type="text" id="edit-fam-telefono-${idx}" value="${f.telefono}" placeholder="WhatsApp" style="padding:4px;">
+                </div>
+            `;
+        });
+
+        // Form to add a new family member
+        familiaresHTML += `
+            <div style="background:#333; padding:10px; border-radius:6px; margin-top:10px;">
+                <p style="margin:2px 0; color:var(--secondary-color);"><strong>+ Agregar nuevo familiar:</strong></p>
+                <input type="text" id="add-fam-nombre" placeholder="Nombre" style="padding:4px; margin-right:4px;">
+                <input type="text" id="add-fam-apellido" placeholder="Apellido" style="padding:4px; margin-right:4px;">
+                <input type="text" id="add-fam-relacion" placeholder="Relación (ej: Padre)" style="padding:4px; margin-right:4px;">
+                <input type="text" id="add-fam-telefono" placeholder="WhatsApp" style="padding:4px;">
+            </div>
+        `;
 
         div.innerHTML = `
-        <div class="panol-item">
-            <b>${data.nombre} ${data.apellido}</b><br>
-            DNI: ${data.dni}
-        </div>
-    `;
+            <div class="panol-item" style="display:block; padding:15px; border:1px solid #555; background:rgba(255,255,255,0.05); border-radius:8px;">
+                <h4>Expediente de Alumno</h4>
+                <div style="margin-bottom:8px;">
+                    <label>Nombre:</label> <input type="text" id="edit-alumno-nombre" value="${alumnoObj.nombre}">
+                    <label>Apellido:</label> <input type="text" id="edit-alumno-apellido" value="${alumnoObj.apellido}">
+                </div>
+                <div style="margin-bottom:8px;">
+                    <label>DNI:</label> <input type="text" id="edit-alumno-dni" value="${alumnoObj.dni}">
+                    <label>WhatsApp Alumno:</label> <input type="text" id="edit-alumno-telefono" value="${alumnoObj.telefono || ''}">
+                </div>
+                
+                <h5 style="margin-top:15px; border-top:1px solid #444; padding-top:10px;">Familiares y Contactos</h5>
+                <div id="familiares-edit-list">${familiaresHTML}</div>
+                
+                <button onclick="guardarCambiosAlumno(${alumnoObj.id}, ${familiares.length})" class="btn-action" style="margin-top:15px; width:100%; background:#27ae60;">Guardar Cambios en el Expediente</button>
+            </div>
+        `;
+    }
+
+    async function guardarCambiosAlumno(id, cantFamiliaresExistentes) {
+        const nombre = document.getElementById("edit-alumno-nombre").value;
+        const apellido = document.getElementById("edit-alumno-apellido").value;
+        const dni = document.getElementById("edit-alumno-dni").value;
+        const telefono = document.getElementById("edit-alumno-telefono").value;
+
+        const familiares = [];
+        // Gather existing edited ones
+        for (let i = 0; i < cantFamiliaresExistentes; i++) {
+            const fNom = document.getElementById(`edit-fam-nombre-${i}`).value;
+            const fApe = document.getElementById(`edit-fam-apellido-${i}`).value;
+            const fRel = document.getElementById(`edit-fam-relacion-${i}`).value;
+            const fTel = document.getElementById(`edit-fam-telefono-${i}`).value;
+            if (fNom && fTel) {
+                familiares.push({ nombre: fNom, apellido: fApe, relacion: fRel, telefono: fTel });
+            }
+        }
+
+        // Add new one if filled
+        const addNom = document.getElementById("add-fam-nombre").value;
+        const addApe = document.getElementById("add-fam-apellido").value;
+        const addRel = document.getElementById("add-fam-relacion").value;
+        const addTel = document.getElementById("add-fam-telefono").value;
+        if (addNom && addTel) {
+            familiares.push({ nombre: addNom, apellido: addApe, relacion: addRel || "Tutor", telefono: addTel });
+        }
+
+        try {
+            const res = await fetch(`${API_URL}/alumnos/${id}`, {
+                method: "PUT",
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ nombre, apellido, dni, telefono, familiares })
+            });
+
+            if (res.ok) {
+                alert("Expediente actualizado exitosamente");
+                buscarAlumno();
+            } else {
+                alert("Error al actualizar expediente");
+            }
+        } catch(e) { alert("Error de conexión"); }
     }
 
     // SUBIR ARCHIVO
     async function subirArchivo() {
-        const dni = dniArchivo.value;
-        const file = fileAlumno.files[0];
+        const dni = document.getElementById("dniArchivo").value;
+        const file = document.getElementById("fileAlumno").files[0];
 
         if (!dni || !file) {
             alert("Completar datos");
@@ -187,12 +290,10 @@
         const formData = new FormData();
         formData.append("file", file);
 
-        // OBTENER HEADERS DE AUTENTICACIÓN PERO ELIMINAR CONTENT-TYPE
-        // Si mandamos application/json, FastAPI no puede leer el archivo y tira error 422
         const headers = getAuthHeaders();
         delete headers["Content-Type"];
 
-        const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+        const res = await fetch(`${API_URL}/archivos/upload`, {
             method: "POST",
             headers: headers,
             body: formData
@@ -210,71 +311,46 @@
     // LISTAR ARCHIVOS
     async function cargarArchivos() {
         const dni = document.getElementById("dniArchivo").value;
+        if (!dni) { alert("Ingrese el DNI"); return; }
+        
+        try {
+            const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
+                headers: getAuthHeaders()
+            });
 
-        const res = await fetch(`${API_URL}/archivos/alumno/${dni}`, {
-            headers: getAuthHeaders()
-        });
+            const div = document.getElementById("listaArchivos");
+            div.innerHTML = "";
 
-        const div = document.getElementById("listaArchivos");
-        div.innerHTML = "";
+            if (!res.ok) {
+                div.innerHTML = "<p>No hay archivos</p>";
+                return;
+            }
 
-        if (!res.ok) {
-            div.innerHTML = "<p>No hay archivos</p>";
-            return;
-        }
+            const archivos = await res.json();
 
-        const archivos = await res.json();
+            if (!archivos.length) {
+                div.innerHTML = "<p>No hay archivos cargados</p>";
+                return;
+            }
 
-        if (!archivos.length) {
-            div.innerHTML = "<p>No hay archivos cargados</p>";
-            return;
-        }
-
-        archivos.forEach(a => {
-            div.innerHTML += `
-            <div class="panol-item archivo-item">
-
-                <span class="archivo-nombre" title="${a.nombre_archivo}">
-                    📄 ${a.nombre_archivo}
-                </span>
-
-                <div class="acciones">
-                    <button onclick="verArchivo(${a.id}, '${a.tipo}')">👁 Ver</button>
-                    <button onclick="descargarArchivo(${a.id})">⬇ Descargar</button>
-                    <button onclick="imprimirArchivo(${a.id})">🖨 Imprimir</button>
+            archivos.forEach(a => {
+                div.innerHTML += `
+                <div class="panol-item archivo-item" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span class="archivo-nombre" title="${a.nombre_archivo}">
+                        📄 ${a.nombre_archivo}
+                    </span>
+                    <div class="acciones">
+                        <button onclick="verArchivo(${a.id}, '${a.tipo}')">👁 Ver</button>
+                    </div>
                 </div>
-
-            </div>
-        `;
-        });
+            `;
+            });
+        } catch(e) { console.error(e); }
     }
 
     function verArchivo(id, tipo) {
-
-        const url = `${API_URL}/archivos/ver/${id}`;
-
-        const tiposVisualizables = [
-            "pdf", "png", "jpg", "jpeg", "gif", "webp"
-        ];
-
-        // 👉 Si el navegador lo soporta
-        if (tiposVisualizables.includes(tipo.toLowerCase())) {
-            window.open(url, "_blank");
-            return;
-        }
-
-        // 👉 Si NO lo soporta → Google Viewer
-        const viewerUrl = `https://docs.google.com/gview?url=${encodeURIComponent(url)}&embedded=true`;
-
-        const win = window.open(viewerUrl, "_blank");
-
-        // 👉 fallback por si falla (local o bloqueo)
-        setTimeout(() => {
-            if (!win || win.closed || win.location.href === "about:blank") {
-                alert("No se pudo visualizar online. Se descargará el archivo.");
-                window.open(url, "_blank");
-            }
-        }, 2000);
+        const url = `${API_URL}/archivos/file/${id}`;
+        window.open(url, "_blank");
     }
 </script>
 

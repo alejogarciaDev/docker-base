@@ -20,6 +20,9 @@ class User(Base):
     domicilio = Column(String, nullable=True)
     fecha_nacimiento = Column(String, nullable=True)
     accepted_terms = Column(Boolean, default=False)
+    must_change_password = Column(Boolean, default=False)
+    account_status = Column(String, default="ACTIVA") # SIN_ACTIVAR, ACTIVACION_PENDIENTE, ACTIVA, BLOQUEADA
+    identity_status = Column(String, default="NO_VERIFICADA") # NO_VERIFICADA, EN_VERIFICACION, VERIFICADA, RECHAZADA
 
     @property
     def dashboards(self):

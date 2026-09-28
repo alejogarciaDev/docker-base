@@ -843,28 +843,33 @@
                     const user = authData.user;
                     const centralToken = authData.access_token;
 
-                    // Buscar perfil en Supabase rest api
-                    const profileResp = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*,schools:school_id(*)&id=eq.${user.id}`, {
+                    // Buscar perfil en perfiles_escuela_{school_id}
+                    const schoolsResp = await fetch(`${SUPABASE_URL}/rest/v1/schools?select=*`, {
                         headers: {
                             "apikey": SUPABASE_ANON_KEY,
                             "Authorization": `Bearer ${centralToken}`
                         }
                     });
+                    const schoolsList = schoolsResp.ok ? await schoolsResp.json() : [{id: 1}, {id: 2}];
 
-                    if (!profileResp.ok) {
-                        throw new Error("No se pudo obtener el perfil de usuario en Supabase.");
+                    for (const s of schoolsList) {
+                        try {
+                            const pResp = await fetch(`${SUPABASE_URL}/rest/v1/perfiles_escuela_${s.id}?select=*&or=(id.eq.${user.id},email.eq.${encodeURIComponent(email)},correo_electronico.eq.${encodeURIComponent(email)})`, {
+                                headers: {
+                                    "apikey": SUPABASE_ANON_KEY,
+                                    "Authorization": `Bearer ${centralToken}`
+                                }
+                            });
+                            if (pResp.ok) {
+                                const pData = await pResp.json();
+                                if (pData.length > 0) {
+                                    resolvedSchoolMap = s;
+                                    resolvedApiUrl = s.api_url || s.apiUrl;
+                                    break;
+                                }
+                            }
+                        } catch (_) {}
                     }
-
-                    const profiles = await profileResp.json();
-                    if (profiles.length === 0) {
-                        throw new Error("No se encontró el perfil en la base de datos de Supabase.");
-                    }
-
-                    resolvedSchoolMap = profiles[0].schools;
-                    if (!resolvedSchoolMap) {
-                        throw new Error("El usuario no está asignado a ninguna escuela activa.");
-                    }
-                    resolvedApiUrl = resolvedSchoolMap.api_url || resolvedSchoolMap.apiUrl;
                 }
 
                 if (!resolvedApiUrl) {

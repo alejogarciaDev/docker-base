@@ -42,10 +42,8 @@ class SchoolConfig:
         self.dashboards = school.get("dashboards", [])
 
         files = school.get("files", {})
-        self.max_file_size_mb = files.get("max_size_mb", 10)
-        self.allowed_file_types = files.get("allowed_types", [
-            "application/pdf", "image/jpeg", "image/png"
-        ])
+        self.max_file_size_mb = files.get("max_size_mb", 100)
+        self.allowed_file_types = files.get("allowed_types", ["*/*"])
         self.storage_path = files.get("storage_path", "data/archivos")
 
         login = school.get("login", {})

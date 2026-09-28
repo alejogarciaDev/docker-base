@@ -11,6 +11,9 @@ school:
   address: "Av. Educación 1234, Muñiz"
   phone: "011-4444-5555"
   email: "info@tecnica1.edu.ar"
+  whatsapp:
+    bot_number: "+5491133334444"
+    api_token: "mock-token-tecnica1"
   modules:
     panol: true
     campus: true
@@ -35,10 +38,10 @@ school:
       permissions: ["users.list", "categories.*", "loans.*", "orders.*"]
     - name: profesor
       label: "Profesor"
-      permissions: ["tareas.*", "entregas.*", "materiales.*", "alumnos.list", "materias.list"]
+      permissions: ["tareas.*", "entregas.*", "materiales.*", "alumnos.list", "materias.*", "calificaciones.cargar", "calificaciones.list", "calificaciones.reportes"]
     - name: alumno
       label: "Alumno"
-      permissions: ["entregas.create", "misdocumentos.*"]
+      permissions: ["entregas.create", "misdocumentos.*", "calificaciones.ver", "horarios.ver", "boletines.ver"]
     - name: oficina_alumnos
       label: "Oficina Alumnos"
       permissions: ["alumnos.*", "users.list", "archivos.*", "oficina.*"]
@@ -47,7 +50,10 @@ school:
       permissions: ["users.list", "biblioteca.*"]
     - name: preceptor
       label: "Preceptor"
-      permissions: ["alumnos.list", "materias.list"]
+      permissions: ["alumnos.*", "materias.list", "calificaciones.aprobar", "calificaciones.list", "boletines.generar", "cursos.*"]
+    - name: secretaria
+      label: "Secretaría"
+      permissions: ["*"]
   dashboards:
     - id: admin
       label: "Panel Admin"
@@ -77,9 +83,14 @@ school:
       label: "Panel Preceptor"
       url: "dashboard_preceptor.html"
       roles: ["preceptor", "admin", "superadmin"]
+    - id: secretaria
+      label: "Panel Secretaría"
+      url: "dashboard_secretaria.html"
+      roles: ["secretaria", "admin", "superadmin"]
   files:
-    max_size_mb: 10
+    max_size_mb: 100
     allowed_types:
+      - "*/*"
       - application/pdf
       - image/jpeg
       - image/png

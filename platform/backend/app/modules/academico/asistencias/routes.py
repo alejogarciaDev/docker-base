@@ -68,6 +68,10 @@ def obtener_asistencias_curso(curso_nombre: str, db: Session = Depends(get_db)):
         res_students.append({
             "id": a.id,
             "name": f"{a.nombre} {a.apellido}",
+            "nombre": a.nombre,
+            "apellido": a.apellido,
+            "dni": a.dni,
+            "legajo": a.legajo,
             "grupo_taller": a.grupo_taller,
             "absences": absences,
             "consecutive_absences": consecutive,

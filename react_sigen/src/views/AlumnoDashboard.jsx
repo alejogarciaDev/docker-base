@@ -145,7 +145,7 @@ export default function AlumnoDashboard() {
         setMsg({ text: "Procesando préstamo...", type: "info" });
 
         try {
-            await apiFetch("/biblioteca/prestamos", {
+            await apiFetch("/biblioteca/prestamos/", {
                 method: "POST",
                 body: JSON.stringify({
                     libro_id: libroId,
@@ -276,48 +276,101 @@ export default function AlumnoDashboard() {
 
                 {/* VISTA 1: CLASSROOM POR MATERIAS */}
                 {activeTab === "materias" && (
-                    <div className="info-card" style={{ padding: "25px", background: "var(--card-bg)" }}>
+                    <div className="info-card" style={{ padding: "20px", background: "var(--card-bg)" }}>
                         {!selectedMateria ? (
                             <>
-                                <h3>Aula Virtual - Mis Materias</h3>
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "20px", marginTop: "20px" }}>
-                                    {materias.map(m => (
-                                        <div 
-                                            key={m.id} 
-                                            className="folder-card" 
-                                            onClick={() => setSelectedMateria(m)}
-                                            style={{ 
-                                                background: "rgba(255,255,255,0.02)", 
-                                                border: "1px solid rgba(255,255,255,0.05)", 
-                                                borderRadius: "12px", 
-                                                padding: "20px", 
-                                                cursor: "pointer",
-                                                transition: "all 0.3s ease" 
-                                            }}
-                                        >
-                                            <span style={{ fontSize: "2.5rem" }}>📘</span>
-                                            <h4 style={{ margin: "10px 0 5px 0", color: "#fff" }}>{m.nombre}</h4>
-                                            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Acceder al aula ➔</span>
-                                        </div>
-                                    ))}
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                                    <h3 style={{ margin: 0, fontSize: "1.25rem", color: "#fff" }}>Mis Materias</h3>
+                                    <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{materias.length} materias asignadas</span>
+                                </div>
+                                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                                    {materias.map((m, idx) => {
+                                        const nameLower = (m.nombre || "").toLowerCase();
+                                        let bgGradient = "linear-gradient(135deg, #1e2024 0%, #111827 50%, #2e384d 100%)";
+                                        let badge = "📡";
+                                        if (nameLower.includes("program") || nameLower.includes("software") || nameLower.includes("diseño") || nameLower.includes("comput") || nameLower.includes("web") || nameLower.includes("sistem")) {
+                                            bgGradient = "linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e3a5f 100%)";
+                                            badge = "💻";
+                                        } else if (nameLower.includes("dato") || nameLower.includes("lengua") || nameLower.includes("literatura") || nameLower.includes("historia")) {
+                                            bgGradient = "linear-gradient(135deg, #1f2937 0%, #111827 50%, #374151 100%)";
+                                            badge = "📕";
+                                        } else if (nameLower.includes("emprend") || nameLower.includes("econom") || nameLower.includes("gestion") || nameLower.includes("admin")) {
+                                            bgGradient = "linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #334155 100%)";
+                                            badge = "🏅";
+                                        }
+
+                                        const teacherName = m.profesor_nombre || (m.profesor ? (typeof m.profesor === "object" ? `${m.profesor.nombre || ""} ${m.profesor.apellido || ""}` : m.profesor) : "Profesor Asignado");
+                                        const subtitle = m.curso || m.curso_nombre || m.descripcion || "Ciclo Lectivo 2026";
+
+                                        return (
+                                            <div 
+                                                key={m.id} 
+                                                onClick={() => setSelectedMateria(m)}
+                                                style={{ 
+                                                    background: bgGradient, 
+                                                    borderRadius: "16px", 
+                                                    padding: "20px 24px", 
+                                                    cursor: "pointer",
+                                                    boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+                                                    display: "flex",
+                                                    flexDirection: "column",
+                                                    justifyContent: "space-between",
+                                                    minHeight: "135px",
+                                                    position: "relative",
+                                                    overflow: "hidden",
+                                                    transition: "transform 0.2s ease, box-shadow 0.2s ease"
+                                                }}
+                                                onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; }}
+                                                onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}
+                                            >
+                                                <div style={{ position: "absolute", right: "20px", top: "20px", fontSize: "3rem", opacity: 0.25, pointerEvents: "none" }}>
+                                                    {badge}
+                                                </div>
+                                                <div style={{ zIndex: 1 }}>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                                        <div>
+                                                            <h4 style={{ margin: 0, color: "#fff", fontSize: "1.2rem", fontWeight: "bold" }}>{m.nombre}</h4>
+                                                            <span style={{ fontSize: "0.85rem", color: "rgba(255,255,255,0.8)", marginTop: "4px", display: "inline-block" }}>{subtitle}</span>
+                                                        </div>
+                                                        <span style={{ color: "#fff", fontSize: "1.2rem", opacity: 0.8 }}>⋮</span>
+                                                    </div>
+                                                </div>
+                                                <div style={{ zIndex: 1, marginTop: "18px" }}>
+                                                    <span style={{ fontSize: "0.88rem", color: "rgba(255,255,255,0.9)", fontWeight: "500" }}>{teacherName}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </>
                         ) : (
                             // CLASSROOM INTERNO DE LA MATERIA SELECCIONADA
                             <div>
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: "15px", marginBottom: "20px" }}>
-                                    <div>
-                                        <h2 style={{ margin: 0, color: "#fff" }}>📘 {selectedMateria.nombre}</h2>
-                                        <span style={{ color: "var(--text-muted)" }}>Aula Virtual y Materiales</span>
+                                {/* Hero Header Banner */}
+                                <div style={{ 
+                                    background: "linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e3a5f 100%)", 
+                                    borderRadius: "16px", 
+                                    padding: "24px", 
+                                    marginBottom: "18px",
+                                    position: "relative",
+                                    overflow: "hidden"
+                                }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                        <div>
+                                            <h2 style={{ margin: 0, color: "#fff", fontSize: "1.5rem" }}>{selectedMateria.nombre}</h2>
+                                            <span style={{ color: "rgba(255,255,255,0.8)", fontSize: "0.95rem", marginTop: "4px", display: "inline-block" }}>
+                                                {selectedMateria.curso || selectedMateria.curso_nombre || "Ciclo Lectivo 2026"}
+                                            </span>
+                                        </div>
+                                        <button className="btn btn-secondary" onClick={() => setSelectedMateria(null)} style={{ background: "rgba(255,255,255,0.15)", border: "none", color: "#fff" }}>
+                                            ⬅ Volver
+                                        </button>
                                     </div>
-                                    <button className="btn btn-secondary" onClick={() => setSelectedMateria(null)}>
-                                        ⬅ Volver a Materias
-                                    </button>
                                 </div>
 
                                 <div className="campus-tabs" style={{ marginBottom: "20px", background: "rgba(0,0,0,0.2)", padding: "5px", borderRadius: "8px" }}>
                                     <button className={materiaTab === "tareas" ? "active" : ""} onClick={() => setMateriaTab("tareas")}>
-                                        📝 Tareas de la Materia
+                                        📋 Trabajo en clase
                                     </button>
                                     <button className={materiaTab === "materiales" ? "active" : ""} onClick={() => setMateriaTab("materiales")}>
                                         📖 Guías y Apuntes
@@ -325,66 +378,78 @@ export default function AlumnoDashboard() {
                                 </div>
 
                                 {materiaTab === "tareas" && (
-                                    <div>
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                                         {tareas.filter(t => t.materia_id === selectedMateria.id).length === 0 ? (
-                                            <p style={{ color: "var(--text-muted)" }}>No hay tareas publicadas para esta materia.</p>
+                                            <p style={{ color: "var(--text-muted)", padding: "20px", textAlign: "center" }}>No hay tareas publicadas para esta materia.</p>
                                         ) : (
                                             tareas.filter(t => t.materia_id === selectedMateria.id).map(t => {
                                                 const entregaObj = entregas.find(e => e.tarea_id === t.id);
                                                 return (
-                                                    <div key={t.id} style={{ padding: "18px", background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "10px", marginBottom: "15px" }}>
-                                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px" }}>
-                                                            <div>
-                                                                <h4 style={{ margin: 0, color: "#fff" }}>{t.titulo}</h4>
-                                                                <p style={{ margin: "5px 0 0 0", fontSize: "0.9rem", color: "var(--text-muted)" }}>{t.descripcion}</p>
+                                                    <div key={t.id} style={{ padding: "18px 20px", background: "#1e2024", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "14px" }}>
+                                                        <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
+                                                            <div style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#1967d2", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.2rem", flexShrink: 0 }}>
+                                                                📋
                                                             </div>
-                                                            <span style={{ fontSize: "0.85rem", color: "#f39c12", fontWeight: "bold" }}>Límite: {t.fecha_limite}</span>
-                                                        </div>
+                                                            <div style={{ flexGrow: 1 }}>
+                                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                                                    <div>
+                                                                        <h4 style={{ margin: 0, color: "#fff", fontSize: "1.05rem" }}>{t.titulo}</h4>
+                                                                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "2px", display: "block" }}>
+                                                                            100 puntos • {t.fecha_limite ? `Fecha límite: ${t.fecha_limite}` : "Sin fecha límite"}
+                                                                        </span>
+                                                                    </div>
+                                                                    {entregaObj && (
+                                                                        <span style={{ background: "rgba(16,185,129,0.15)", color: "#10b981", padding: "4px 8px", borderRadius: "6px", fontSize: "0.78rem", fontWeight: "bold" }}>
+                                                                            {entregaObj.calificacion ? `Calificada: ${entregaObj.calificacion.nota}/100` : "Entregada"}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <p style={{ margin: "10px 0 0 0", fontSize: "0.9rem", color: "rgba(255,255,255,0.85)", whiteSpace: "pre-line" }}>{t.descripcion}</p>
 
-                                                        {/* Estado de la entrega del alumno */}
-                                                        {entregaObj ? (
-                                                            <div style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.15)", borderRadius: "8px", padding: "12px", marginTop: "12px" }}>
-                                                                <span style={{ color: "#10b981", fontWeight: "bold", fontSize: "0.85rem" }}>✓ Tarea Entregada</span>
-                                                                <p style={{ margin: "4px 0 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>Comentario: {entregaObj.comentario || "Sin comentario"}</p>
-                                                                {entregaObj.calificacion ? (
-                                                                    <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px solid rgba(16,185,129,0.1)" }}>
-                                                                        <strong style={{ color: "var(--accent-gold)" }}>Nota: {entregaObj.calificacion.nota}</strong>
-                                                                        <p style={{ margin: "2px 0 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>Devolución: {entregaObj.calificacion.feedback}</p>
+                                                                {/* Estado de la entrega del alumno */}
+                                                                {entregaObj ? (
+                                                                    <div style={{ background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.15)", borderRadius: "8px", padding: "12px", marginTop: "14px" }}>
+                                                                        <span style={{ color: "#10b981", fontWeight: "bold", fontSize: "0.85rem" }}>✓ Trabajo Entregado</span>
+                                                                        <p style={{ margin: "4px 0 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>Comentario: {entregaObj.comentario || "Sin comentario"}</p>
+                                                                        {entregaObj.calificacion && (
+                                                                            <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px solid rgba(16,185,129,0.1)" }}>
+                                                                                <strong style={{ color: "var(--accent-gold)" }}>Nota: {entregaObj.calificacion.nota}/100</strong>
+                                                                                <p style={{ margin: "2px 0 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>Devolución: {entregaObj.calificacion.feedback}</p>
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                 ) : (
-                                                                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>Esperando calificación del profesor...</span>
+                                                                    <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "14px", marginTop: "14px" }}>
+                                                                        <span style={{ fontSize: "0.85rem", fontWeight: "600", color: "#8ab4f8", display: "block", marginBottom: "8px" }}>Tu trabajo - Entregar tarea</span>
+                                                                        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                                                                            <input 
+                                                                                type="file" 
+                                                                                id={`file_input_${t.id}`}
+                                                                                className="profile-input" 
+                                                                                style={{ flex: 2, padding: "6px" }}
+                                                                                onChange={e => setSelectedFileForUpload({ ...selectedFileForUpload, [t.id]: e.target.files[0] })}
+                                                                            />
+                                                                            <input 
+                                                                                type="text" 
+                                                                                className="profile-input" 
+                                                                                style={{ flex: 2 }}
+                                                                                placeholder="Comentario para el profesor..."
+                                                                                value={commentForUpload[t.id] || ""}
+                                                                                onChange={e => setCommentForUpload({ ...commentForUpload, [t.id]: e.target.value })}
+                                                                            />
+                                                                            <button 
+                                                                                onClick={() => handleUploadHomework(t.id)} 
+                                                                                className="profile-btn-primary" 
+                                                                                style={{ flex: 1, minWidth: "120px", background: "#1967d2" }}
+                                                                                disabled={loading}
+                                                                            >
+                                                                                + Agregar trabajo
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
                                                                 )}
                                                             </div>
-                                                        ) : (
-                                                            <div style={{ borderTop: "1px solid rgba(255,255,255,0.05)", paddingTop: "12px", marginTop: "12px" }}>
-                                                                <span style={{ fontSize: "0.85rem", fontWeight: "600", color: "#fff", display: "block", marginBottom: "8px" }}>Entregar Trabajo Escrito</span>
-                                                                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-                                                                    <input 
-                                                                        type="file" 
-                                                                        id={`file_input_${t.id}`}
-                                                                        className="profile-input" 
-                                                                        style={{ flex: 2, padding: "6px" }}
-                                                                        onChange={e => setSelectedFileForUpload({ ...selectedFileForUpload, [t.id]: e.target.files[0] })}
-                                                                    />
-                                                                    <input 
-                                                                        type="text" 
-                                                                        className="profile-input" 
-                                                                        style={{ flex: 2 }}
-                                                                        placeholder="Comentario opcional..."
-                                                                        value={commentForUpload[t.id] || ""}
-                                                                        onChange={e => setCommentForUpload({ ...commentForUpload, [t.id]: e.target.value })}
-                                                                    />
-                                                                    <button 
-                                                                        onClick={() => handleUploadHomework(t.id)} 
-                                                                        className="profile-btn-primary" 
-                                                                        style={{ flex: 1, minWidth: "120px" }}
-                                                                        disabled={loading}
-                                                                    >
-                                                                        Subir Entrega
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        )}
+                                                        </div>
                                                     </div>
                                                 );
                                             })
@@ -410,6 +475,7 @@ export default function AlumnoDashboard() {
                         )}
                     </div>
                 )}
+
 
                 {/* VISTA 2: BIBLIOTECA ESCOLAR */}
                 {activeTab === "biblioteca" && (

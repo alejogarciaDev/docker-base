@@ -60,11 +60,11 @@ class _CampusScreenState extends State<CampusScreen> {
     final secondaryColor = authProvider.getSecondaryColor();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F19),
+      backgroundColor: const Color(0xFF131314),
       appBar: AppBar(
-        backgroundColor: primaryColor,
+        backgroundColor: const Color(0xFF131314),
         foregroundColor: Colors.white,
-        title: const Text('Campus Virtual - Tareas'),
+        title: const Text('Campus Virtual - Tareas', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         elevation: 0,
         actions: [
           IconButton(
@@ -73,7 +73,10 @@ class _CampusScreenState extends State<CampusScreen> {
           )
         ],
       ),
-      body: _isLoading
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: _isLoading
           ? Center(
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(secondaryColor),
@@ -128,7 +131,7 @@ class _CampusScreenState extends State<CampusScreen> {
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
                       itemCount: _tasks.length,
                       itemBuilder: (context, index) {
                         final task = _tasks[index];
@@ -147,9 +150,9 @@ class _CampusScreenState extends State<CampusScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            color: Colors.white.withOpacity(0.03),
+                            color: const Color(0xFF1E2024),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.08),
+                              color: Colors.white12,
                               width: 1,
                             ),
                           ),
@@ -249,6 +252,7 @@ class _CampusScreenState extends State<CampusScreen> {
                         );
                       },
                     ),
+      ),
     );
   }
 }

@@ -143,17 +143,20 @@
                     // GUARDAR SESIÓN (🔥 CLAVE)
                     sessionStorage.setItem("token", data.access_token);
                     sessionStorage.setItem("user_id", user.id);
-                    sessionStorage.setItem("role", user.role);
+                    sessionStorage.setItem("role", user.role_name);
                     sessionStorage.setItem("name", user.name || "");
 
                     // REDIRECCIÓN
-                    const role = Number(user.role);
+                    const roleName = user.role_name;
 
-                    if (role === 1) window.location.href = "dashboard_ofalumnos.html";
-                    else if (role === 2) window.location.href = "dashboard_panol.html";
-                    else if (role === 5) window.location.href = "dashboard_profesor.html";
-                    else if (role === 4) window.location.href = "dashboard_alumno.html";
-                    else errorP.textContent = "Rol no válido: " + role;
+                    if (roleName === "oficina_alumnos") window.location.href = "dashboard_ofalumnos.html";
+                    else if (roleName === "panol") window.location.href = "dashboard_panol.html";
+                    else if (roleName === "profesor") window.location.href = "dashboard_profesor.html";
+                    else if (roleName === "alumno") window.location.href = "dashboard_alumno.html";
+                    else if (roleName === "preceptor") window.location.href = "dashboard_preceptor.html";
+                    else if (roleName === "secretaria") window.location.href = "dashboard_secretaria.html";
+                    else if (roleName === "admin" || roleName === "superadmin") window.location.href = "dashboard_secretaria.html";
+                    else errorP.textContent = "Rol no válido: " + roleName;
 
                 } catch (err) {
                     console.error(err);

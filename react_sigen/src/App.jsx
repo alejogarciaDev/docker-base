@@ -8,7 +8,9 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import PrivacyPolicy from "./views/PrivacyPolicy";
 import PanolDashboard from "./views/PanolDashboard";
 import OfalumnosDashboard from "./views/OfalumnosDashboard";
+import SecretariaDashboard from "./views/SecretariaDashboard";
 import BibliotecaDashboard from "./views/BibliotecaDashboard";
+import PerfilDashboard from "./views/PerfilDashboard";
 
 export default function App() {
     return (
@@ -65,10 +67,19 @@ export default function App() {
                 />
 
                 <Route 
+                    path="/secretaria" 
+                    element={
+                        <ProtectedRoute allowedRoles={["secretaria", "superadmin"]}>
+                            <SecretariaDashboard />
+                        </ProtectedRoute>
+                    } 
+                />
+
+                <Route 
                     path="/ofalumnos" 
                     element={
-                        <ProtectedRoute allowedRoles={["oficina_alumnos"]}>
-                            <OfalumnosDashboard />
+                        <ProtectedRoute allowedRoles={["secretaria", "oficina_alumnos"]}>
+                            <SecretariaDashboard />
                         </ProtectedRoute>
                     } 
                 />
@@ -78,6 +89,15 @@ export default function App() {
                     element={
                         <ProtectedRoute allowedRoles={["bibliotecario"]}>
                             <BibliotecaDashboard />
+                        </ProtectedRoute>
+                    } 
+                />
+
+                <Route 
+                    path="/perfil" 
+                    element={
+                        <ProtectedRoute allowedRoles={["alumno", "profesor", "admin", "panol", "bibliotecario", "preceptor", "oficina_alumnos", "secretaria"]}>
+                            <PerfilDashboard />
                         </ProtectedRoute>
                     } 
                 />

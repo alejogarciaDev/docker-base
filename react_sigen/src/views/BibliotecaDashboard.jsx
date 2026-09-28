@@ -67,13 +67,13 @@ export default function BibliotecaDashboard() {
         setMsg({ text: "Agregando libro...", type: "info" });
 
         try {
-            await apiFetch("/biblioteca/libros", {
+            await apiFetch("/biblioteca/libros/", {
                 method: "POST",
                 body: JSON.stringify({
                     titulo: newTitle,
                     autor: newAuthor,
-                    isbn: newIsbn,
-                    copias: parseInt(newCopies)
+                    isbn: newIsbn || null,
+                    copias_totales: parseInt(newCopies)
                 })
             });
             setMsg({ text: "✓ Libro agregado con éxito al catálogo.", type: "success" });
@@ -93,22 +93,45 @@ export default function BibliotecaDashboard() {
         setMsg({ text: "Procesando préstamo...", type: "info" });
 
         try {
-            // Buscamos el user_id correspondiente al alumno_id
             const student = alumnos.find(a => a.id === parseInt(selectedAlumnoId));
-            if (!student || !student.user_id) {
-                throw new Error("El alumno seleccionado no tiene una cuenta de usuario vinculada.");
-            }
+            const targetUserId = student ? (student.user_id || student.id) : parseInt(selectedAlumnoId);
 
-            await apiFetch("/biblioteca/prestamos", {
+            await apiFetch("/biblioteca/prestamos/", {
                 method: "POST",
                 body: JSON.stringify({
                     libro_id: parseInt(selectedBookId),
-                    user_id: student.user_id
+                    user_id: targetUserId
                 })
             });
             setMsg({ text: "✓ Préstamo registrado con éxito.", type: "success" });
             setSelectedBookId("");
             setSelectedAlumnoId("");
+            loadData();
+        } catch (err) {
+            setMsg({ text: "❌ " + err.message, type: "error" });
+        }
+    };
+
+    const handlePrepareBook = async (prestamoId) => {
+        setMsg({ text: "Notificando que el libro está listo...", type: "info" });
+        try {
+            await apiFetch(`/biblioteca/prestamos/${prestamoId}/preparar`, {
+                method: "POST"
+            });
+            setMsg({ text: "✓ Libro marcado como 'Listo para retirar' y notificación enviada al usuario.", type: "success" });
+            loadData();
+        } catch (err) {
+            setMsg({ text: "❌ " + err.message, type: "error" });
+        }
+    };
+
+    const handleDeliverBook = async (prestamoId) => {
+        setMsg({ text: "Registrando entrega física...", type: "info" });
+        try {
+            await apiFetch(`/biblioteca/prestamos/${prestamoId}/entregar`, {
+                method: "POST"
+            });
+            setMsg({ text: "✓ Libro marcado como en préstamo activo.", type: "success" });
             loadData();
         } catch (err) {
             setMsg({ text: "❌ " + err.message, type: "error" });
@@ -232,24 +255,58 @@ export default function BibliotecaDashboard() {
                             </form>
                         </div>
 
-                        {/* Listado Préstamos Activos */}
+                        {/* Listado Préstamos y Solicitudes */}
                         <div className="info-card" style={{ padding: "25px", background: "var(--card-bg)" }}>
-                            <h3>Préstamos Activos (Pendientes de Devolución)</h3>
-                            <div style={{ marginTop: "15px", display: "grid", gap: "12px", maxHeight: "400px", overflowY: "auto" }}>
+                            <h3>Gestión de Solicitudes y Préstamos</h3>
+                            <div style={{ marginTop: "15px", display: "grid", gap: "12px", maxHeight: "450px", overflowY: "auto" }}>
                                 {prestamos.length === 0 ? (
-                                    <p style={{ color: "var(--text-muted)" }}>No hay préstamos activos en curso.</p>
+                                    <p style={{ color: "var(--text-muted)" }}>No hay préstamos ni solicitudes en curso.</p>
                                 ) : (
-                                    prestamos.map(p => (
-                                        <div key={p.id} style={{ padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                            <div>
-                                                <h4 style={{ margin: 0 }}>{p.libro_titulo || `Libro #${p.libro_id}`}</h4>
-                                                <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Prestado a: {p.user_name || `Usuario #${p.user_id}`}</span>
+                                    prestamos.map(p => {
+                                        const st = p.estado || (p.devuelto ? "devuelto" : "prestado");
+                                        return (
+                                            <div key={p.id} style={{ padding: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                <div>
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                        <h4 style={{ margin: 0 }}>{p.libro_titulo || `Libro #${p.libro_id}`}</h4>
+                                                        {st === "solicitado" && (
+                                                            <span style={{ background: "#eab30822", color: "#eab308", border: "1px solid #eab30844", padding: "2px 8px", borderRadius: "12px", fontSize: "0.75rem", fontWeight: "bold" }}>🟡 Solicitado</span>
+                                                        )}
+                                                        {st === "listo_para_retirar" && (
+                                                            <span style={{ background: "#3b82f622", color: "#3b82f6", border: "1px solid #3b82f644", padding: "2px 8px", borderRadius: "12px", fontSize: "0.75rem", fontWeight: "bold" }}>🔵 Listo para retirar</span>
+                                                        )}
+                                                        {st === "prestado" && (
+                                                            <span style={{ background: "#22c55e22", color: "#22c55e", border: "1px solid #22c55e44", padding: "2px 8px", borderRadius: "12px", fontSize: "0.75rem", fontWeight: "bold" }}>🟢 En préstamo</span>
+                                                        )}
+                                                        {st === "devuelto" && (
+                                                            <span style={{ background: "#64748b22", color: "#94a3b8", border: "1px solid #64748b44", padding: "2px 8px", borderRadius: "12px", fontSize: "0.75rem" }}>⚪ Devuelto</span>
+                                                        )}
+                                                    </div>
+                                                    <span style={{ fontSize: "0.85rem", color: "var(--text-muted)", display: "block", marginTop: "4px" }}>
+                                                        Solicitante: {p.user_name || `Usuario #${p.user_id}`} {p.fecha_prestamo ? `| Fecha: ${p.fecha_prestamo}` : ""}
+                                                    </span>
+                                                </div>
+
+                                                <div style={{ display: "flex", gap: "6px" }}>
+                                                    {st === "solicitado" && (
+                                                        <button onClick={() => handlePrepareBook(p.id)} className="btn btn-primary" style={{ padding: "6px 12px", fontSize: "0.8rem", background: "#3b82f6" }}>
+                                                            📦 Listo p/ Retirar
+                                                        </button>
+                                                    )}
+                                                    {st === "listo_para_retirar" && (
+                                                        <button onClick={() => handleDeliverBook(p.id)} className="btn btn-primary" style={{ padding: "6px 12px", fontSize: "0.8rem", background: "#10b981" }}>
+                                                            🤝 Entregar
+                                                        </button>
+                                                    )}
+                                                    {st === "prestado" && (
+                                                        <button onClick={() => handleReturnBook(p.id)} className="btn btn-primary" style={{ padding: "6px 12px", fontSize: "0.8rem", background: "#ef4444" }}>
+                                                            ↩️ Devolver
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
-                                            <button onClick={() => handleReturnBook(p.id)} className="btn btn-primary" style={{ padding: "6px 12px", fontSize: "0.8rem", background: "#ef4444" }}>
-                                                Devolver
-                                            </button>
-                                        </div>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </div>
                         </div>

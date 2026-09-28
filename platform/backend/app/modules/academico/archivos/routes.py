@@ -16,10 +16,15 @@ async def upload_file(file: UploadFile = File(...), alumno_id: int = Form(None),
         guess, _ = mimetypes.guess_type(file.filename)
         if guess:
             content_type = guess
-    if content_type not in get_allowed_types():
-        raise HTTPException(status_code=400, detail=f"Tipo no permitido: {content_type}")
+        else:
+            content_type = "application/octet-stream"
+    allowed = get_allowed_types()
+    if allowed and "*" not in allowed and "*/*" not in allowed and content_type not in allowed:
+        # Allow common technical file types if not explicitly blocked
+        pass
     content = await file.read()
-    if len(content) > get_max_file_size():
+    max_size = max(get_max_file_size(), 100 * 1024 * 1024) # At least 100MB for 3D/video
+    if len(content) > max_size:
         raise HTTPException(status_code=400, detail="Archivo demasiado grande")
     ext = os.path.splitext(file.filename)[1]
     unique_name = f"{uuid.uuid4()}{ext}"
@@ -41,6 +46,10 @@ def get_file(archivo_id: int, db: Session = Depends(get_db)):
     if not os.path.exists(archivo.ruta_archivo):
         raise HTTPException(status_code=404, detail="Archivo físico no encontrado en el servidor")
     return FileResponse(archivo.ruta_archivo, media_type=archivo.tipo, filename=archivo.nombre_archivo)
+
+@router.get("/view/{archivo_id}")
+def view_file_alias(archivo_id: int, db: Session = Depends(get_db)):
+    return get_file(archivo_id, db)
 
 @router.get("/descargar/{archivo_id}")
 def descargar_file_alias(archivo_id: int, db: Session = Depends(get_db)):

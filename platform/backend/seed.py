@@ -86,6 +86,20 @@ try:
         created_oficina = create_user(db, oficina_user)
         print(f"Oficina Alumnos creado: oficina@school.edu / oficina123")
 
+    # Seed Preceptor User
+    prec_role = role_map.get("preceptor")
+    if prec_role:
+        prec_user = UserCreate(name="Pedro Preceptor", email="preceptor@school.edu", password="preceptor123", role_id=prec_role.id)
+        created_prec = create_user(db, prec_user)
+        print(f"Preceptor creado: preceptor@school.edu / preceptor123")
+
+    # Seed Secretaría User
+    sec_role = role_map.get("secretaria")
+    if sec_role:
+        sec_user = UserCreate(name="Sandra Secretaria", email="secretaria@school.edu", password="secretaria123", role_id=sec_role.id)
+        created_sec = create_user(db, sec_user)
+        print(f"Secretaria creado: secretaria@school.edu / secretaria123")
+
     # Seed Pañol User
     panol_role = role_map.get("panol")
     if panol_role:
@@ -93,11 +107,17 @@ try:
         created_panol = create_user(db, panol_user)
         print(f"Pañolero creado: panol@school.edu / panol123")
 
+    # Seed Curso
+    from app.modules.academico.cursos.models import Curso
+    curso1 = Curso(nombre="1er año A", turno="Mañana", anio="1", division="A")
+    db.add(curso1)
+    db.flush()
+
     # Seed Materias
     from app.modules.academico.materias.models import Materia
-    mat1 = Materia(nombre="Matematicas", descripcion="Matematicas Aplicadas")
-    mat2 = Materia(nombre="Lengua", descripcion="Literatura")
-    mat3 = Materia(nombre="Programacion", descripcion="Taller de Programacion")
+    mat1 = Materia(nombre="Matematicas", descripcion="Matematicas Aplicadas", curso="1er año A")
+    mat2 = Materia(nombre="Lengua", descripcion="Literatura", curso="1er año A")
+    mat3 = Materia(nombre="Programacion", descripcion="Taller de Programacion", curso="1er año A")
     db.add(mat1)
     db.add(mat2)
     db.add(mat3)
@@ -114,16 +134,34 @@ try:
     mat3.profesor_id = prof.id
 
     # Seed Alumno details
-    from app.modules.academico.alumnos.models import Alumno
+    from app.modules.academico.alumnos.models import Alumno, AlumnoHistorial
     alumno = Alumno(dni="87654321", nombre="Carlos", apellido="Gómez", legajo="L-1023", folio="F-55", user_id=created_alum.id if alum_role else None)
     db.add(alumno)
     db.flush()
 
+    # Seed AlumnoHistorial
+    hist = AlumnoHistorial(alumno_id=alumno.id, anio="2026", curso="1er año A")
+    db.add(hist)
+
+    # Seed Horarios
+    from app.modules.academico.horarios.models import Horario
+    db.add(Horario(materia_id=mat1.id, dia_semana="Lunes", hora_inicio="07:30", hora_fin="09:30", aula="Aula 5"))
+    db.add(Horario(materia_id=mat3.id, dia_semana="Miércoles", hora_inicio="09:40", hora_fin="12:00", aula="Laboratorio de Sistemas"))
+
+    # Seed Calificaciones Académicas
+    from app.modules.academico.calificaciones.models import CalificacionAcademica
+    # Carlos Gómez grades
+    db.add(CalificacionAcademica(alumno_id=alumno.id, materia_id=mat1.id, periodo="1° Trimestre", nota=8.5, profesor_id=created_prof.id if prof_role else 1, aprobado_preceptor=True))
+    db.add(CalificacionAcademica(alumno_id=alumno.id, materia_id=mat1.id, periodo="2° Trimestre", nota=9.0, profesor_id=created_prof.id if prof_role else 1, aprobado_preceptor=False)) # pending approval
+
     # Seed Libros (Biblioteca)
-    from app.modules.biblioteca.models import Libro
-    db.add(Libro(titulo="Introducción a Python", autor="Guido van Rossum", isbn="978-3-16-148410-0", editorial="Manning", copias_totales=3, copias_disponibles=3))
-    db.add(Libro(titulo="Álgebra Lineal", autor="Seymour Lipschutz", isbn="978-0-07-038007-3", editorial="McGraw-Hill", copias_totales=5, copias_disponibles=4))
-    db.add(Libro(titulo="Don Quijote de la Mancha", autor="Miguel de Cervantes", isbn="978-84-206-6666-2", editorial="Alianza", copias_totales=2, copias_disponibles=2))
+    try:
+        from app.modules.biblioteca.models import Libro
+        db.add(Libro(titulo="Introducción a Python", autor="Guido van Rossum", isbn="978-3-16-148410-0", editorial="Manning", copias_totales=3, copias_disponibles=3))
+        db.add(Libro(titulo="Álgebra Lineal", autor="Seymour Lipschutz", isbn="978-0-07-038007-3", editorial="McGraw-Hill", copias_totales=5, copias_disponibles=4))
+        db.add(Libro(titulo="Don Quijote de la Mancha", autor="Miguel de Cervantes", isbn="978-84-206-6666-2", editorial="Alianza", copias_totales=2, copias_disponibles=2))
+    except ImportError:
+        print("Módulo de biblioteca no instalado o deshabilitado, omitiendo seed de libros.")
 
     # Seed Tramites (Oficina de alumnos)
     from app.modules.oficina_alumnos.models import Tramite

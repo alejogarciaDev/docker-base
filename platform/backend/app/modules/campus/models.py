@@ -26,6 +26,7 @@ class Tarea(Base):
     fecha_limite = Column(DateTime, nullable=True)
     activa = Column(Boolean, default=True)
     archivo_id = Column(Integer, ForeignKey("archivos.id"), nullable=True)
+    tipo = Column(String, default="tarea")
     created_at = Column(DateTime, default=datetime.utcnow)
     materia = relationship("Materia", backref="tareas")
     profesor = relationship("User", backref="tareas_creadas")
@@ -96,8 +97,13 @@ class Comunicado(Base):
     materia_id = Column(Integer, ForeignKey("materias.id"), nullable=True)
     autor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     mensaje = Column(Text, nullable=False)
+    tipo = Column(String, default="anuncio") # 'anuncio', 'encuesta', 'urgente'
+    opciones = Column(Text, nullable=True) # JSON array of options e.g. [{"text": "opcion", "votes": [1, 2]}]
+    archivo_id = Column(Integer, ForeignKey("archivos.id"), nullable=True)
+    es_fijado = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     autor = relationship("User")
+    archivo = relationship("Archivo", uselist=False)
     comentarios = relationship("ComunicadoComentario", backref="comunicado", cascade="all, delete-orphan")
 
 class ComunicadoComentario(Base):

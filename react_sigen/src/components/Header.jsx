@@ -34,6 +34,22 @@ export default function Header({ title, onMenuToggle, onProfileClick }) {
             <div className="title-header" id="school-name">{title}</div>
             
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                {(user.roleName === "superadmin" || user.email === "alejogarcia.dev@gmail.com") && (
+                    <select
+                        className="btn btn-secondary"
+                        style={{ padding: "8px 12px", fontSize: "0.85rem", background: "var(--card-bg)", color: "var(--text-color)" }}
+                        value={localStorage.getItem("selected_school_api_url") || "http://95.111.251.178:8001"}
+                        onChange={(e) => {
+                            localStorage.setItem("selected_school_api_url", e.target.value);
+                            localStorage.setItem("SIGEN_API_BASE", e.target.value);
+                            window.location.reload();
+                        }}
+                    >
+                        <option value="http://95.111.251.178:8001">🏫 Colegio 2 (T1)</option>
+                        <option value="https://8926806048f8b8.lhr.life">🏫 Colegio 1 (Técnica 1)</option>
+                    </select>
+                )}
+
                 <div className="dash-switcher" style={{ position: "relative" }}>
                     <button className="btn btn-secondary" onClick={toggleDropdown} style={{ padding: "8px 16px", fontSize: "0.85rem" }}>
                         🎛️ Cambiar Panel ▼

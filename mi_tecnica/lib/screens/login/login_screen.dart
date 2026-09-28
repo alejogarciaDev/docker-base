@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/theme/school_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -11,19 +12,43 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  void _showError(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    }
+  }
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _emailFocusNode = FocusNode();
+  final _passwordFocusNode = FocusNode();
   bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailFocusNode.addListener(() => setState(() {}));
+    _passwordFocusNode.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+    Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
@@ -44,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  @override
+    @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final primaryColor = authProvider.getPrimaryColor();
@@ -55,16 +80,16 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           // Elegant dark background gradient
           Container(
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  primaryColor.withOpacity(0.95),
-                  const Color(0xFF0F172A), // Slate 900
-                  const Color(0xFF020617), // Slate 950
+                  Color(0xFF1E293B), // Slate 800
+                  Color(0xFF0F172A), // Slate 900
+                  Color(0xFF020617), // Slate 950
                 ],
-                stops: const [0.0, 0.6, 1.0],
+                stops: [0.0, 0.6, 1.0],
               ),
             ),
           ),
@@ -93,7 +118,12 @@ class _LoginScreenState extends State<LoginScreen> {
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                padding: EdgeInsets.only(
+                  left: 28.0,
+                  right: 28.0,
+                  top: 20.0,
+                  bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -112,28 +142,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(32), // Circular si lo deseas
-                        child: Provider.of<AuthProvider>(context).currentSchool?.apiUrl != null
-                            ? Image.network(
-                                '${Provider.of<AuthProvider>(context, listen: false).currentSchool!.apiUrl!}/school/logo/',
-                                width: 120,
-                                height: 120,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Image.asset(
-                                    'assets/images/logo_login.jpg',
-                                    width: 120,
-                                    height: 120,
-                                    fit: BoxFit.cover,
-                                  );
-                                },
-                              )
-                            : Image.asset(
-                                'assets/images/logo_login.jpg',
-                                width: 120,
-                                height: 120,
-                                fit: BoxFit.cover,
-                              ),
+                        borderRadius: BorderRadius.circular(32),
+                        child: Image.asset(
+                          'assets/images/logo_login.jpg',
+                          width: 120,
+                          height: 120,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -192,12 +207,32 @@ class _LoginScreenState extends State<LoginScreen> {
                                 // Email or DNI Input
                                 TextFormField(
                                   controller: _emailController,
+                                  focusNode: _emailFocusNode,
                                   keyboardType: TextInputType.emailAddress,
-                                  style: const TextStyle(color: Colors.white),
+                                  style: const TextStyle(color: Colors.white, fontSize: 15),
                                   decoration: InputDecoration(
                                     labelText: 'Correo electrónico o DNI',
-                                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
-                                    prefixIcon: Icon(Icons.person_outline, color: secondaryColor),
+                                    labelStyle: TextStyle(
+                                      color: _emailFocusNode.hasFocus ? secondaryColor : Colors.white.withOpacity(0.6),
+                                      fontWeight: _emailFocusNode.hasFocus ? FontWeight.w600 : FontWeight.normal,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(minWidth: 54, minHeight: 54),
+                                    prefixIcon: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                                      child: AnimatedScale(
+                                        scale: _emailFocusNode.hasFocus ? 1.15 : 1.0,
+                                        duration: const Duration(milliseconds: 200),
+                                        child: Icon(
+                                          Icons.person_outline_rounded,
+                                          color: _emailFocusNode.hasFocus ? secondaryColor : Colors.white.withOpacity(0.5),
+                                        ),
+                                      ),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                                    filled: true,
+                                    fillColor: _emailFocusNode.hasFocus
+                                        ? Colors.white.withOpacity(0.08)
+                                        : Colors.white.withOpacity(0.04),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(16),
                                       borderSide: BorderSide(color: Colors.white.withOpacity(0.15)),
@@ -227,21 +262,36 @@ class _LoginScreenState extends State<LoginScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: 18),
+                                const SizedBox(height: 20),
 
                                 // Password Input
                                 TextFormField(
                                   controller: _passwordController,
+                                  focusNode: _passwordFocusNode,
                                   obscureText: _obscurePassword,
-                                  style: const TextStyle(color: Colors.white),
+                                  style: const TextStyle(color: Colors.white, fontSize: 15),
                                   decoration: InputDecoration(
                                     labelText: 'Contraseña',
-                                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
-                                    prefixIcon: Icon(Icons.lock_outline, color: secondaryColor),
+                                    labelStyle: TextStyle(
+                                      color: _passwordFocusNode.hasFocus ? secondaryColor : Colors.white.withOpacity(0.6),
+                                      fontWeight: _passwordFocusNode.hasFocus ? FontWeight.w600 : FontWeight.normal,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(minWidth: 54, minHeight: 54),
+                                    prefixIcon: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                                      child: AnimatedScale(
+                                        scale: _passwordFocusNode.hasFocus ? 1.15 : 1.0,
+                                        duration: const Duration(milliseconds: 200),
+                                        child: Icon(
+                                          Icons.lock_outline_rounded,
+                                          color: _passwordFocusNode.hasFocus ? secondaryColor : Colors.white.withOpacity(0.5),
+                                        ),
+                                      ),
+                                    ),
                                     suffixIcon: IconButton(
                                       icon: Icon(
                                         _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                                        color: Colors.white.withOpacity(0.5),
+                                        color: _passwordFocusNode.hasFocus ? secondaryColor : Colors.white.withOpacity(0.5),
                                       ),
                                       onPressed: () {
                                         setState(() {
@@ -249,6 +299,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                         });
                                       },
                                     ),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                                    filled: true,
+                                    fillColor: _passwordFocusNode.hasFocus
+                                        ? Colors.white.withOpacity(0.08)
+                                        : Colors.white.withOpacity(0.04),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(16),
                                       borderSide: BorderSide(color: Colors.white.withOpacity(0.15)),

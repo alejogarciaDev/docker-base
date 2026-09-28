@@ -2,16 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
 import '../../providers/auth_provider.dart';
+import '../../models/school.dart';
 import '../../core/api/api_client.dart';
 import 'materia_detail_screen.dart';
 import 'carpetas_screen.dart';
+import 'mis_notas_view.dart';
+import 'oficina_alumnos_view.dart';
+import 'profesor_evaluaciones_modal.dart';
+import 'preceptor_boletines_modal.dart';
+import '../../widgets/classroom/classroom_subject_card.dart';
 import '../drive/file_preview_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import '../../core/services/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+import '../../models/user.dart';
+import '../../core/theme/school_theme.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -30,6 +38,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<dynamic> _adminRoles = [];
   String? _dataError;
   int _selectedFilterRoleId = 0; // 0 = Todos, or Role ID from DB
+  bool _isAttemptingReauth = false;
 
   // Listas de datos para el modulo de panol
   List<dynamic> _panolTools = [];
@@ -41,6 +50,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<dynamic> _alumnoTasks = [];
   List<dynamic> _alumnoBookLoans = [];
   Map<String, dynamic>? _currentTeacherProfile;
+  List<dynamic> _teacherActiveLoans = [];
+  final Map<String, bool> _expandedCourses = {};
 
   // Listas de datos para el modulo de biblioteca
   List<dynamic> _bibliotecaBooks = [];
@@ -55,6 +66,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<dynamic> _adminCourses = [];
   List<dynamic> _adminTeachers = [];
   List<dynamic> _adminSubjects = [];
+  List<dynamic> _adminNotifications = [];
+  bool _loadingAdminNotifications = false;
 
   // Buscador de alumnos
   final _studentSearchController = TextEditingController();
@@ -86,6 +99,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // Notificaciones del sistema
   List<dynamic> _systemNotifications = [];
   int _unreadNotificationCount = 0;
+  List<dynamic> _allSchools = [];
 
   @override
   void initState() {
@@ -100,19 +114,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       _loadActiveDashboardData();
 
-      // Verificar tareas pendientes del perfil
+      // Verificar tareas pendientes del perfil y cambio obligatorio de clave
       final user = auth.currentUser;
       if (user != null) {
-        final hasPendingTasks = user.dni == null || user.dni!.isEmpty || 
-                                user.domicilio == null || user.domicilio!.isEmpty || 
-                                user.fechaNacimiento == null || user.fechaNacimiento!.isEmpty || 
-                                !user.acceptedTerms;
-        if (hasPendingTasks) {
-          Future.delayed(const Duration(milliseconds: 1200), () {
+        if (user.mustChangePassword) {
+          Future.delayed(const Duration(milliseconds: 700), () {
             if (mounted) {
-              _showCompleteProfileDialog(context, auth);
+              _showMandatoryChangePasswordDialog(context, auth);
             }
           });
+        } else {
+          final hasPendingTasks = user.dni == null || user.dni!.isEmpty || 
+                                  user.domicilio == null || user.domicilio!.isEmpty || 
+                                  user.fechaNacimiento == null || user.fechaNacimiento!.isEmpty || 
+                                  !user.acceptedTerms;
+          if (hasPendingTasks) {
+            Future.delayed(const Duration(milliseconds: 1200), () {
+              if (mounted) {
+                _showCompleteProfileDialog(context, auth);
+              }
+            });
+          }
         }
       }
     });
@@ -137,7 +159,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _loadActiveDashboardData() async {
-    if (_activeDashboardId == 'ajustes' || _activeDashboardId == 'superadmin') {
+    if (_activeDashboardId == 'ajustes' || _activeDashboardId == 'superadmin' || _activeDashboardId == 'ofalumnos' || _activeDashboardId == 'oficina_alumnos' || _activeDashboardId == 'secretaria' || _activeDashboardId == 'mis_notas') {
       setState(() {
         _isDataLoading = false;
         _fetchedData = [];
@@ -155,6 +177,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final url = auth.currentSchool?.apiUrl;
     final token = auth.schoolToken;
+
+    if (_allSchools.isEmpty && (auth.currentUser?.roleName == 'superadmin' || auth.currentUser?.email == 'alejogarcia.dev@gmail.com')) {
+      try {
+        final schoolsList = await Supabase.instance.client
+            .from('schools')
+            .select()
+            .eq('is_active', true);
+        setState(() {
+          _allSchools = schoolsList;
+        });
+      } catch (e) {
+        debugPrint('Error al cargar lista de colegios: $e');
+      }
+    }
 
     if (url == null || token == null) {
       setState(() {
@@ -180,7 +216,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         List<dynamic> teachers = [];
         List<dynamic> subjects = [];
         try {
-          roles = await ApiClient.getSchoolData(url, '/roles/', token);
+          roles = await ApiClient.getSchoolData(url, '/roles', token);
         } catch (e) {
           debugPrint('Error loading roles: $e');
         }
@@ -199,12 +235,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         } catch (e) {
           debugPrint('Error loading materias: $e');
         }
+        List<dynamic> adminNotifs = [];
+        try {
+          adminNotifs = await ApiClient.getSchoolData(url, '/notifications/admin-list?limit=60', token);
+        } catch (e) {
+          debugPrint('Error loading admin notifications: $e');
+        }
         setState(() {
           _fetchedData = users;
           _adminRoles = roles;
           _adminCourses = courses;
           _adminTeachers = teachers;
           _adminSubjects = subjects;
+          _adminNotifications = adminNotifs;
           _isDataLoading = false;
         });
       } else if (_activeDashboardId == 'ofalumnos' || _activeDashboardId == 'oficina_alumnos') {
@@ -219,19 +262,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         List<dynamic> tools = [];
         List<dynamic> orders = [];
         try {
-          tools = await ApiClient.getSchoolData(url, '/categories/tools', token);
+          tools = await ApiClient.getSchoolData(url, '/categories/tools/', token);
         } catch (e) {
           debugPrint('Error al cargar herramientas: $e');
         }
         try {
-          final role = auth.currentUser?.roleName.toLowerCase() ?? '';
-          if (role == 'panolero' || role == 'panol') {
-            orders = await ApiClient.getSchoolData(url, '/orders/pending', token);
-          } else {
-            orders = await ApiClient.getSchoolData(url, '/orders/my', token);
-          }
+          orders = await ApiClient.getSchoolData(url, '/orders/pending', token);
         } catch (e) {
-          debugPrint('Error al cargar pedidos: $e');
+          try {
+            orders = await ApiClient.getSchoolData(url, '/orders/my', token);
+          } catch (err) {
+            debugPrint('Error al cargar pedidos: $err');
+          }
         }
         setState(() {
           _panolLoans = loans;
@@ -246,12 +288,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           List<dynamic> tasks = [];
           List<dynamic> bookLoans = [];
           try {
-            tasks = await ApiClient.getSchoolData(url, '/campus/tareas', token);
+            tasks = await ApiClient.getSchoolData(url, '/campus/tareas/', token);
           } catch (e) {
             debugPrint('Error al cargar tareas de alumno: $e');
           }
           try {
-            bookLoans = await ApiClient.getSchoolData(url, '/biblioteca/prestamos', token);
+            bookLoans = await ApiClient.getSchoolData(url, '/biblioteca/prestamos/', token);
           } catch (e) {
             debugPrint('Error al cargar prestamos de libros: $e');
           }
@@ -267,7 +309,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           setState(() {
             _alumnoSubjects = materias;
             _alumnoTasks = tasks;
-            _alumnoBookLoans = bookLoans.where((p) => p['user_id'] == auth.currentUser?.id).toList();
+            _alumnoBookLoans = bookLoans;
             _fetchedData = materias;
             _isDataLoading = false;
           });
@@ -305,8 +347,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
         }
       } else if (_activeDashboardId == 'biblioteca') {
-        final books = await ApiClient.getSchoolData(url, '/biblioteca/libros', token);
-        final loans = await ApiClient.getSchoolData(url, '/biblioteca/prestamos', token);
+        final books = await ApiClient.getSchoolData(url, '/biblioteca/libros/', token);
+        final loans = await ApiClient.getSchoolData(url, '/biblioteca/prestamos/', token);
         setState(() {
           _bibliotecaBooks = books;
           _bibliotecaLoans = loans;
@@ -314,37 +356,91 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _isDataLoading = false;
         });
       } else if (_activeDashboardId == 'profesor') {
-        final materias = await ApiClient.getSchoolData(url, '/materias/', token);
+        List<dynamic> materias = [];
+        List<dynamic> myOrders = [];
         Map<String, dynamic>? profile;
+        
         try {
-          profile = await ApiClient.getSchoolMapData(url, '/profesores/me', token);
+          materias = await ApiClient.getSchoolData(url, '/materias/', token);
+        } catch (e) {
+          debugPrint('Error al cargar materias de profesor: $e');
+        }
+
+        try {
+          myOrders = await ApiClient.getSchoolData(url, '/orders/my', token);
+        } catch (e) {
+          debugPrint('Error al cargar pedidos de profesor: $e');
+        }
+
+        List<dynamic> activeLoans = [];
+        try {
+          activeLoans = await ApiClient.getSchoolData(url, '/loans/active/by-professor', token);
+        } catch (e) {
+          debugPrint('Error al cargar préstamos de profesor: $e');
+        }
+        
+        try {
+          profile = await ApiClient.getSchoolMapData(url, '/profesores/me/', token);
         } catch (e) {
           debugPrint('Error al cargar perfil de profesor: $e');
         }
+        
         setState(() {
           _currentTeacherProfile = profile;
+          _panolOrders = myOrders;
+          _teacherActiveLoans = activeLoans;
           _fetchedData = materias;
           _isDataLoading = false;
         });
       } else if (_activeDashboardId == 'preceptor') {
-        final courses = await ApiClient.getSchoolData(url, '/cursos/', token);
-        _preceptorCourses = courses;
-        _preceptorStudents = [];
-        for (var c in courses) {
-          try {
-            final studentsData = await ApiClient.getSchoolData(url, '/asistencias/curso/${c['nombre']}', token);
-            for (var s in studentsData) {
-              s['course_id'] = c['id'];
-              _preceptorStudents.add(s);
+        _syncPendingAttendance();
+        try {
+          final courses = await ApiClient.getSchoolData(url, '/cursos/', token);
+          _preceptorCourses = courses;
+          _preceptorStudents = [];
+          for (var c in courses) {
+            try {
+              final studentsData = await ApiClient.getSchoolData(url, '/asistencias/curso/${c['nombre']}', token);
+              for (var s in studentsData) {
+                s['course_id'] = c['id'];
+                _preceptorStudents.add(s);
+              }
+            } catch (e) {
+              debugPrint('Error al cargar alumnos de curso ${c['nombre']}: $e');
             }
-          } catch (e) {
-            debugPrint('Error al cargar alumnos de curso ${c['nombre']}: $e');
+          }
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('cached_preceptor_courses', jsonEncode(_preceptorCourses));
+          await prefs.setString('cached_preceptor_students', jsonEncode(_preceptorStudents));
+
+          setState(() {
+            _fetchedData = _preceptorCourses;
+            _isDataLoading = false;
+          });
+        } catch (e) {
+          final prefs = await SharedPreferences.getInstance();
+          final cCourses = prefs.getString('cached_preceptor_courses');
+          final cStudents = prefs.getString('cached_preceptor_students');
+          if (cCourses != null && cStudents != null) {
+            setState(() {
+              _preceptorCourses = jsonDecode(cCourses) as List<dynamic>;
+              _preceptorStudents = jsonDecode(cStudents) as List<dynamic>;
+              _fetchedData = _preceptorCourses;
+              _isDataLoading = false;
+            });
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Sin conexión. Cargando cursos y alumnos guardados en modo offline.'),
+                  duration: Duration(seconds: 4),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+          } else {
+            rethrow;
           }
         }
-        setState(() {
-          _fetchedData = _preceptorCourses;
-          _isDataLoading = false;
-        });
       } else {
         setState(() {
           _isDataLoading = false;
@@ -352,17 +448,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     } catch (e) {
       final errorMsg = e.toString().replaceFirst('Exception: ', '');
-      if (errorMsg.contains('401')) {
-        setState(() {
-          _dataError = 'Error de sesión o autorización (401). Intente recargar o inicie sesión de nuevo si persiste.';
-          _isDataLoading = false;
-        });
-      } else {
-        setState(() {
-          _dataError = errorMsg;
-          _isDataLoading = false;
-        });
+      if (errorMsg.contains('401') && !_isAttemptingReauth) {
+        _isAttemptingReauth = true;
+        final reauthSuccess = await auth.silentReauthenticate();
+        if (reauthSuccess) {
+          _isAttemptingReauth = false;
+          return _loadActiveDashboardData();
+        }
       }
+      _isAttemptingReauth = false;
+      setState(() {
+        _dataError = errorMsg.contains('401')
+            ? 'La sesión expiró. Puedes refrescar o volver a ingresar desde el perfil.'
+            : errorMsg;
+        _isDataLoading = false;
+      });
+    }
+  }
+
+  Future<void> _saveOfflineAttendance(Map<String, dynamic> payload, String courseName) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      List<String> pendingQueue = prefs.getStringList('pending_attendance_queue') ?? [];
+      
+      final offlineItem = {
+        'courseName': courseName,
+        'timestamp': DateTime.now().toIso8601String(),
+        'payload': payload,
+      };
+      
+      pendingQueue.add(jsonEncode(offlineItem));
+      await prefs.setStringList('pending_attendance_queue', pendingQueue);
+      _syncPendingAttendance();
+    } catch (e) {
+      debugPrint('Error al guardar asistencia offline: $e');
+    }
+  }
+
+  Future<void> _syncPendingAttendance() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      List<String> pendingQueue = prefs.getStringList('pending_attendance_queue') ?? [];
+      if (pendingQueue.isEmpty) return;
+
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final apiUrl = auth.currentSchool?.apiUrl;
+      final token = auth.schoolToken;
+      if (apiUrl == null || token == null) return;
+
+      List<String> remainingQueue = [];
+      int syncedCount = 0;
+
+      for (var itemStr in pendingQueue) {
+        try {
+          final item = jsonDecode(itemStr) as Map<String, dynamic>;
+          final payload = item['payload'] as Map<String, dynamic>;
+          await ApiClient.postSchoolData(apiUrl, '/asistencias/lote', payload, token);
+          syncedCount++;
+        } catch (e) {
+          remainingQueue.add(itemStr);
+        }
+      }
+
+      await prefs.setStringList('pending_attendance_queue', remainingQueue);
+
+      if (syncedCount > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ ¡Sincronizado! Se subieron $syncedCount tomadas de asistencia pendientes al sistema.'),
+            backgroundColor: Colors.green.shade800,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error sincronizando asistencia offline: $e');
     }
   }
 
@@ -372,14 +533,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final token = auth.schoolToken;
     if (url == null || token == null) return;
     try {
-      final notifs = await ApiClient.getSchoolData(url, '/notifications/', token);
-      final countRes = await ApiClient.getSchoolMapData(url, '/notifications/count/', token);
+      final notifs = await ApiClient.getSchoolData(url, '/notifications', token);
+      final countRes = await ApiClient.getSchoolMapData(url, '/notifications/count', token);
       setState(() {
         _systemNotifications = notifs;
         _unreadNotificationCount = countRes['unread'] ?? 0;
       });
     } catch (e) {
       debugPrint('Error fetching system notifications: $e');
+    }
+  }
+
+  Future<void> _fetchAdminNotifications() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final url = auth.currentSchool?.apiUrl;
+    final token = auth.schoolToken;
+    if (url == null || token == null) return;
+    setState(() => _loadingAdminNotifications = true);
+    try {
+      final notifs = await ApiClient.getSchoolData(url, '/notifications/admin-list?limit=60', token);
+      setState(() {
+        _adminNotifications = notifs;
+        _loadingAdminNotifications = false;
+      });
+    } catch (e) {
+      debugPrint('Error fetching admin notifications: $e');
+      setState(() => _loadingAdminNotifications = false);
     }
   }
 
@@ -392,7 +571,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      useSafeArea: true,
+      backgroundColor: isDark ? const Color(0xFF1E2024) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -418,7 +598,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             for (var n in _systemNotifications) {
                               if (n['read'] == false) {
                                 try {
-                                  await ApiClient.postSchoolData(apiUrl, '/notifications/${n['id']}/read/', {}, token);
+                                  await ApiClient.postSchoolData(apiUrl, '/notifications/${n['id']}/read', {}, token);
                                 } catch (_) {}
                               }
                             }
@@ -494,20 +674,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     switch (id) {
       case 'admin':
       case 'superadmin':
-        return Icons.security_rounded;
+        return Icons.admin_panel_settings_rounded;
       case 'profesor':
         return Icons.school_rounded;
       case 'preceptor':
-        return Icons.supervisor_account_rounded;
+        return Icons.assignment_ind_rounded;
       case 'alumno':
         return Icons.person_rounded;
+      case 'mis_notas':
+        return Icons.grade_rounded;
       case 'panol':
-        return Icons.inventory_2_rounded;
+        return Icons.handyman_rounded;
       case 'biblioteca':
         return Icons.local_library_rounded;
       case 'ofalumnos':
       case 'oficina_alumnos':
-        return Icons.folder_rounded;
+      case 'secretaria':
+        return Icons.badge_rounded;
       default:
         return Icons.dashboard_rounded;
     }
@@ -515,11 +698,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _showDashboardSwitcher() {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).cardColor,
+      useSafeArea: true,
+      backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
         return SafeArea(
@@ -527,58 +713,95 @@ class _DashboardScreenState extends State<DashboardScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                margin: const EdgeInsets.only(top: 8, bottom: 8),
-                width: 40,
+                margin: const EdgeInsets.only(top: 10, bottom: 6),
+                width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.withOpacity(0.3),
+                  color: isDark ? Colors.white24 : Colors.grey.shade400,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text(
-                  'Cambiar de Panel',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: SchoolTheme.electricBlue.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.swap_horiz_rounded, color: SchoolTheme.electricCyan, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Cambiar de Panel',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SchoolTheme.textPrimary),
+                    ),
+                  ],
                 ),
               ),
+              const Divider(color: SchoolTheme.borderSubtle, height: 1),
               Flexible(
                 child: ListView.builder(
                   shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
                   itemCount: auth.dashboards.length,
                   itemBuilder: (context, index) {
                     final db = auth.dashboards[index];
                     final id = db['id'];
                     final label = db['label'] ?? 'Panel';
                     final isSelected = id == _activeDashboardId;
-                    return ListTile(
-                      leading: Icon(_getDashboardIcon(id), color: isSelected ? auth.getPrimaryColor() : null),
-                      title: Text(label, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-                      trailing: isSelected ? Icon(Icons.check_circle, color: auth.getPrimaryColor()) : null,
-                      onTap: () {
-                        Navigator.pop(context);
-                        if (!isSelected) {
-                          setState(() {
-                            _activeDashboardId = id;
-                            _activeDashboardLabel = label;
-                          });
-                          _loadActiveDashboardData();
-                        }
-                      },
+                    return Container(
+                      margin: const EdgeInsets.symmetric(vertical: 2),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: isSelected ? SchoolTheme.electricBlue.withOpacity(0.12) : Colors.transparent,
+                      ),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        leading: Icon(_getDashboardIcon(id), color: isSelected ? SchoolTheme.electricCyan : SchoolTheme.textSecondary),
+                        title: Text(
+                          label,
+                          style: TextStyle(
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            color: isSelected ? SchoolTheme.textPrimary : SchoolTheme.textSecondary,
+                          ),
+                        ),
+                        trailing: isSelected ? const Icon(Icons.check_circle_rounded, color: SchoolTheme.electricCyan) : null,
+                        onTap: () {
+                          Navigator.pop(context);
+                          if (!isSelected) {
+                            setState(() {
+                              _activeDashboardId = id;
+                              _activeDashboardLabel = label;
+                            });
+                            _loadActiveDashboardData();
+                          }
+                        },
+                      ),
                     );
                   },
                 ),
               ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.logout, color: Colors.red),
-                title: const Text('Cerrar Sesión', style: TextStyle(color: Colors.red)),
-                onTap: () {
-                  Navigator.pop(context);
-                  auth.logout();
-                },
+              const Divider(color: SchoolTheme.borderSubtle, height: 1),
+              Padding(
+                padding: EdgeInsets.only(
+                  left: 8,
+                  right: 8,
+                  top: 4,
+                  bottom: SchoolTheme.safeBottomPadding(context, extra: 4),
+                ),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: const Icon(Icons.exit_to_app_rounded, color: SchoolTheme.danger),
+                  title: const Text('Cerrar Sesión', style: TextStyle(color: SchoolTheme.danger, fontWeight: FontWeight.bold)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    auth.logout();
+                  },
+                ),
               ),
-              const SizedBox(height: 8),
             ],
           ),
         );
@@ -605,7 +828,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       // 1. Cambiar contraseña en el backend local de la escuela
       await ApiClient.putSchoolData(
         apiUrl,
-        '/auth/me/change-password/',
+        '/auth/me/change-password',
         {
           'current_password': _currentPasswordController.text,
           'new_password': _newPasswordController.text,
@@ -730,19 +953,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (user == null || school == null) {
       return Scaffold(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0F172A) : const Color(0xFFF3F4F6),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark ? SchoolTheme.bgDark : const Color(0xFFF3F4F6),
         body: _buildLoadingIndicator(context, primaryColor, 'Iniciando sesión...'),
       );
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0F172A) : const Color(0xFFF3F4F6),
+      backgroundColor: isDark ? SchoolTheme.bgDark : const Color(0xFFF3F4F6),
       appBar: AppBar(
-        backgroundColor: primaryColor,
+        backgroundColor: isDark ? SchoolTheme.surfaceDark : primaryColor,
         foregroundColor: Colors.white,
-        title: Text(
-          _activeDashboardLabel,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            color: isDark ? SchoolTheme.borderSubtle : Colors.black12,
+            height: 1,
+          ),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _activeDashboardLabel,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            if (school.name.isNotEmpty)
+              Text(
+                school.name,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? SchoolTheme.textSecondary : Colors.white70,
+                  fontWeight: FontWeight.normal,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+          ],
         ),
         actions: [
           Stack(
@@ -761,7 +1010,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: const BoxDecoration(
-                      color: Colors.red,
+                      color: SchoolTheme.warning,
                       shape: BoxShape.circle,
                     ),
                     constraints: const BoxConstraints(
@@ -771,7 +1020,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Text(
                       '$_unreadNotificationCount',
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: Colors.black87,
                         fontSize: 9,
                         fontWeight: FontWeight.bold,
                       ),
@@ -791,67 +1040,105 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
       drawer: Drawer(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white,
+        backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
         child: Column(
           children: [
-            // Custom Designed Header preventing overlaps (Clickable to Settings/Profile)
-            GestureDetector(
-              onTap: () {
-                Navigator.pop(context); // Cerrar el Drawer
-                setState(() {
-                  _activeDashboardId = 'ajustes';
-                  _activeDashboardLabel = 'Ajustes';
-                });
-                _loadActiveDashboardData();
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.only(top: 56, left: 20, right: 20, bottom: 20),
-                color: primaryColor,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CircleAvatar(
-                      radius: 34,
-                      backgroundColor: Colors.white,
-                      child: Text(
-                        user.name.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: primaryColor,
+            // Custom Designed School Header with top notch safe area
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.only(
+                top: SchoolTheme.topInset(context) + 16,
+                left: 20,
+                right: 20,
+                bottom: 20,
+              ),
+              decoration: BoxDecoration(
+                color: isDark ? SchoolTheme.surfaceElevated : primaryColor,
+                border: Border(
+                  bottom: BorderSide(
+                    color: isDark ? SchoolTheme.borderSubtle : Colors.black12,
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark ? SchoolTheme.electricBlue : Colors.white,
+                            width: 2,
+                          ),
+                        ),
+                        child: CircleAvatar(
+                          radius: 28,
+                          backgroundColor: isDark ? SchoolTheme.surfaceSubtle : Colors.white,
+                          child: Text(
+                            user.name.isNotEmpty ? user.name.substring(0, 1).toUpperCase() : 'U',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      user.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                        color: Colors.white,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: Colors.white,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              user.email,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withOpacity(0.85),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isDark ? SchoolTheme.electricBlue.withOpacity(0.18) : Colors.white.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isDark ? SchoolTheme.electricBlue.withOpacity(0.35) : Colors.white.withOpacity(0.4),
+                                ),
+                              ),
+                              child: Text(
+                                user.roleName.toUpperCase(),
+                                style: TextStyle(
+                                  color: isDark ? SchoolTheme.electricCyan : Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      user.email,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white.withOpacity(0.85),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      user.roleName.toUpperCase(),
-                      style: TextStyle(
-                        color: secondaryColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
             
@@ -861,41 +1148,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 user.fechaNacimiento == null || user.fechaNacimiento!.isEmpty || 
                                 !user.acceptedTerms))
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.12),
-                  border: Border.all(color: Colors.amber.withOpacity(0.4)),
-                  borderRadius: BorderRadius.circular(12),
+                  color: SchoolTheme.warning.withOpacity(0.12),
+                  border: Border.all(color: SchoolTheme.warning.withOpacity(0.4)),
+                  borderRadius: SchoolTheme.cardRadius,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: const [
-                        Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18),
+                        Icon(Icons.warning_amber_rounded, color: SchoolTheme.warning, size: 18),
                         SizedBox(width: 8),
                         Text(
                           'Tareas Pendientes',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amber, fontSize: 13),
+                          style: TextStyle(fontWeight: FontWeight.bold, color: SchoolTheme.warning, fontSize: 13),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Por favor, complete sus datos y acepte los términos.',
-                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                      style: TextStyle(fontSize: 11, color: isDark ? SchoolTheme.textSecondary : Colors.black87),
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
-                      height: 32,
+                      height: 36,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.amber,
+                          backgroundColor: SchoolTheme.warning,
                           foregroundColor: Colors.black87,
                           padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
                         ),
                         onPressed: () {
                           Navigator.pop(context); // cerrar drawer
@@ -911,7 +1198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // Drawer Menu List representing panels
             Expanded(
               child: ListView(
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
                   ...auth.dashboards.map((db) {
                     final id = db['id'] as String;
@@ -936,25 +1223,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     }
 
                     return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: isSelected ? primaryColor.withOpacity(0.08) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        color: isSelected
+                            ? (isDark ? SchoolTheme.electricBlue.withOpacity(0.12) : primaryColor.withOpacity(0.1))
+                            : Colors.transparent,
+                        border: isSelected && isDark ? Border.all(color: SchoolTheme.borderHighlight) : null,
                       ),
                       child: ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         leading: Icon(
                           _getDashboardIcon(id),
                           color: isSelected
-                              ? primaryColor
-                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                              ? (isDark ? SchoolTheme.electricCyan : primaryColor)
+                              : (isDark ? SchoolTheme.textSecondary : Colors.black54),
                         ),
                         title: Text(
                           label,
                           style: TextStyle(
                             color: isSelected
-                                ? primaryColor
-                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ? (isDark ? SchoolTheme.textPrimary : primaryColor)
+                                : (isDark ? SchoolTheme.textSecondary : Colors.black87),
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                            fontSize: 14,
                           ),
                         ),
                         onTap: () {
@@ -971,19 +1264,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   
                   // Drive option
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       leading: Icon(
                         Icons.cloud_queue_rounded,
-                        color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54,
+                        color: isDark ? SchoolTheme.textSecondary : Colors.black54,
                       ),
                       title: Text(
                         'Mis Archivos (Drive)',
                         style: TextStyle(
-                          color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87,
+                          color: isDark ? SchoolTheme.textSecondary : Colors.black87,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       onTap: () {
@@ -997,27 +1294,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
 
                   // Settings option
-                  const Divider(),
+                  const Divider(color: SchoolTheme.borderSubtle, height: 16),
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      color: _activeDashboardId == 'ajustes' ? primaryColor.withOpacity(0.08) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      color: _activeDashboardId == 'ajustes'
+                          ? (isDark ? SchoolTheme.electricBlue.withOpacity(0.12) : primaryColor.withOpacity(0.1))
+                          : Colors.transparent,
+                      border: _activeDashboardId == 'ajustes' && isDark ? Border.all(color: SchoolTheme.borderHighlight) : null,
                     ),
                     child: ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       leading: Icon(
                         Icons.settings_rounded,
                         color: _activeDashboardId == 'ajustes'
-                            ? primaryColor
-                            : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                            ? (isDark ? SchoolTheme.electricCyan : primaryColor)
+                            : (isDark ? SchoolTheme.textSecondary : Colors.black54),
                       ),
                       title: Text(
                         'Ajustes',
                         style: TextStyle(
                           color: _activeDashboardId == 'ajustes'
-                              ? primaryColor
-                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                          fontWeight: _activeDashboardId == 'ajustes' ? FontWeight.bold : FontWeight.normal,
+                              ? (isDark ? SchoolTheme.textPrimary : primaryColor)
+                              : (isDark ? SchoolTheme.textSecondary : Colors.black87),
+                          fontWeight: _activeDashboardId == 'ajustes' ? FontWeight.bold : FontWeight.w500,
+                          fontSize: 14,
                         ),
                       ),
                       onTap: () {
@@ -1034,21 +1337,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.exit_to_app_rounded, color: Colors.redAccent),
-              title: const Text('Cerrar sesión', style: TextStyle(color: Colors.redAccent)),
-              onTap: () {
-                auth.logout();
-              },
+            const Divider(color: SchoolTheme.borderSubtle, height: 1),
+            SafeArea(
+              top: false,
+              bottom: true,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 12,
+                  right: 12,
+                  top: 4,
+                  bottom: SchoolTheme.safeBottomPadding(context, extra: 4),
+                ),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: const Icon(Icons.exit_to_app_rounded, color: SchoolTheme.danger),
+                  title: const Text('Cerrar sesión', style: TextStyle(color: SchoolTheme.danger, fontWeight: FontWeight.bold, fontSize: 14)),
+                  onTap: () {
+                    auth.logout();
+                  },
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
           ],
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: _loadActiveDashboardData,
-        child: _isDataLoading
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: RefreshIndicator(
+          onRefresh: _loadActiveDashboardData,
+          child: _isDataLoading
             ? _buildLoadingIndicator(context, primaryColor, 'Cargando $_activeDashboardLabel...')
             : _dataError != null
                 ? Center(
@@ -1077,6 +1395,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   )
                 : _buildActiveDashboardView(primaryColor, secondaryColor),
+        ),
       ),
     );
   }
@@ -1086,11 +1405,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return _buildSettingsView(primary, secondary);
     }
 
-    if (_activeDashboardId == 'superadmin') {
-      return const SuperadminView();
-    }
-
-    if (_fetchedData.isEmpty && _activeDashboardId != 'panol' && _activeDashboardId != 'biblioteca') {
+    if (_fetchedData.isEmpty && _activeDashboardId != 'panol' && _activeDashboardId != 'biblioteca' && _activeDashboardId != 'ofalumnos' && _activeDashboardId != 'oficina_alumnos' && _activeDashboardId != 'secretaria' && _activeDashboardId != 'preceptor' && _activeDashboardId != 'alumno' && _activeDashboardId != 'profesor' && _activeDashboardId != 'perfil' && _activeDashboardId != 'mis_notas') {
       return Center(
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -1102,11 +1417,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 size: 54,
                 color: Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black26,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Text(
-                'No se encontraron registros activos.',
+                'No hay datos para mostrar en este panel.',
                 style: TextStyle(
                   color: Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black54,
+                  fontSize: 15,
                 ),
               ),
             ],
@@ -1122,17 +1438,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return _buildAdminList();
       case 'ofalumnos':
       case 'oficina_alumnos':
-        return _buildOfficeAlumnosList();
+      case 'secretaria':
+        return const OficinaAlumnosView();
       case 'panol':
         return _buildPanolList(secondary);
       case 'alumno':
         return _buildAlumnoTaskList(secondary);
+      case 'mis_notas':
+        return const MisNotasView();
       case 'profesor':
         return _buildProfesorSubjectsList();
       case 'preceptor':
         return _buildPreceptorCoursesList(primary, secondary);
       case 'biblioteca':
         return _buildBibliotecaList(secondary);
+      case 'perfil':
+        return _buildProfileDashboardView(primary, secondary);
       default:
         return Center(
           child: Text('Panel: $_activeDashboardLabel'),
@@ -1140,156 +1461,360 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  // Settings Panel Layout
-  Widget _buildSettingsView(Color primary, Color secondary) {
+  // Profile Dashboard Layout (Panel Independiente de Mi Perfil)
+  Widget _buildProfileDashboardView(Color primary, Color secondary) {
     final auth = Provider.of<AuthProvider>(context);
+    final user = auth.currentUser;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20.0),
+      padding: EdgeInsets.only(
+        left: 20.0,
+        right: 20.0,
+        top: 20.0,
+        bottom: SchoolTheme.safeBottomPadding(context, extra: 36),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Section Perfil de Usuario
-          const Text(
-            'Mi Perfil de Usuario',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          // Header Card
+          Container(
+            padding: const EdgeInsets.all(20.0),
+            decoration: SchoolTheme.cardDecoration(isDark: isDark),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: SchoolTheme.electricBlue.withOpacity(0.5), width: 2),
+                  ),
+                  child: CircleAvatar(
+                    radius: 34,
+                    backgroundColor: isDark ? SchoolTheme.surfaceSubtle : primary.withOpacity(0.12),
+                    child: Text(
+                      user?.name != null && user!.name.isNotEmpty ? user.name[0].toUpperCase() : 'U',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? SchoolTheme.electricCyan : primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.name ?? 'Usuario',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: SchoolTheme.electricBlue.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: SchoolTheme.electricBlue.withOpacity(0.35)),
+                        ),
+                        child: Text(
+                          (user?.roleName ?? 'Rol Desconocido').toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: SchoolTheme.electricCyan,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        user?.email ?? '',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                        ),
+                      ),
+                      if (user?.dni != null && (user?.dni?.isNotEmpty ?? false)) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'DNI: ${user!.dni}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Section 1: Editar Datos Personales
+          Text(
+            'Datos Personales',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+            ),
           ),
           const SizedBox(height: 10),
-          Card(
-            color: Theme.of(context).cardColor,
-            elevation: 1,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
+          Container(
+            padding: const EdgeInsets.all(18.0),
+            decoration: SchoolTheme.cardDecoration(isDark: isDark),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: SchoolTheme.electricBlue.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.person_rounded, color: SchoolTheme.electricCyan, size: 22),
+                  ),
+                  title: Text(
+                    'Información General',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Modifica tu nombre, DNI, dirección o fecha de nacimiento',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                    ),
+                  ),
+                ),
+                Divider(color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade200),
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  onPressed: () => _showCompleteProfileDialog(context, auth),
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  label: const Text('Editar Información de Perfil', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    elevation: 0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Section 2: Seguridad & Cambiar Contraseña
+          Text(
+            'Seguridad - Cambiar Contraseña',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(18.0),
+            decoration: SchoolTheme.cardDecoration(isDark: isDark),
+            child: Form(
+              key: _changePasswordFormKey,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: primary.withOpacity(0.1),
-                        child: Icon(Icons.person_rounded, size: 36, color: primary),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              auth.currentUser?.name ?? 'Usuario',
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              auth.currentUser?.email ?? '',
-                              style: const TextStyle(fontSize: 13, color: Colors.grey),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: primary.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                (auth.currentUser?.roleName ?? 'Usuario').toUpperCase(),
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: primary),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  Row(
-                    children: [
-                      Icon(Icons.badge_outlined, size: 18, color: primary),
-                      const SizedBox(width: 8),
-                      const Text('DNI: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Expanded(
-                        child: Text(
-                          (auth.currentUser?.dni != null && auth.currentUser!.dni!.isNotEmpty) 
-                              ? auth.currentUser!.dni! 
-                              : 'No registrado',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.home_outlined, size: 18, color: primary),
-                      const SizedBox(width: 8),
-                      const Text('Domicilio: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Expanded(
-                        child: Text(
-                          (auth.currentUser?.domicilio != null && auth.currentUser!.domicilio!.isNotEmpty) 
-                              ? auth.currentUser!.domicilio! 
-                              : 'No registrado',
-                          style: const TextStyle(fontSize: 13),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.calendar_today_outlined, size: 18, color: primary),
-                      const SizedBox(width: 8),
-                      const Text('Nacimiento: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Expanded(
-                        child: Text(
-                          (auth.currentUser?.fechaNacimiento != null && auth.currentUser!.fechaNacimiento!.isNotEmpty) 
-                              ? auth.currentUser!.fechaNacimiento! 
-                              : 'No registrado',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
+                  TextFormField(
+                    controller: _currentPasswordController,
+                    obscureText: true,
+                    decoration: SchoolTheme.inputDecoration(
+                      labelText: 'Contraseña Actual',
+                      prefixIcon: Icons.lock_outline_rounded,
+                      isDark: isDark,
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) return 'Ingresa tu contraseña actual';
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _newPasswordController,
+                    obscureText: true,
+                    decoration: SchoolTheme.inputDecoration(
+                      labelText: 'Nueva Contraseña',
+                      prefixIcon: Icons.lock_reset_rounded,
+                      isDark: isDark,
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) return 'Ingresa una nueva contraseña';
+                      if (value.length < 6) return 'Debe tener al menos 6 caracteres';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _confirmPasswordController,
+                    obscureText: true,
+                    decoration: SchoolTheme.inputDecoration(
+                      labelText: 'Confirmar Nueva Contraseña',
+                      prefixIcon: Icons.check_circle_outline_rounded,
+                      isDark: isDark,
+                    ),
+                    validator: (value) {
+                      if (value != _newPasswordController.text) return 'Las contraseñas no coinciden';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: () => _showCompleteProfileDialog(context, auth),
+                    onPressed: () => _submitChangePassword(primary),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                      elevation: 0,
                     ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.edit_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('Editar Datos de Perfil', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ],
-                    ),
+                    child: const Text('Actualizar Contraseña', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
 
+  // Settings Panel Layout (Configuración / Preferencias solamente)
+  Widget _buildSettingsView(Color primary, Color secondary) {
+    final auth = Provider.of<AuthProvider>(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(
+        left: 20.0,
+        right: 20.0,
+        top: 20.0,
+        bottom: SchoolTheme.safeBottomPadding(context, extra: 36),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (auth.currentUser?.roleName == 'superadmin' || auth.currentUser?.email == 'alejogarcia.dev@gmail.com') ...[
+            Text(
+              'Gestión de Colegio Activo (Superadmin)',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(18.0),
+              decoration: SchoolTheme.cardDecoration(isDark: isDark),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Colegio Seleccionado Actualmente:',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    auth.currentSchool?.name ?? 'Ninguno',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    dropdownColor: isDark ? SchoolTheme.surfaceElevated : Colors.white,
+                    decoration: SchoolTheme.inputDecoration(
+                      labelText: 'Cambiar a otro colegio',
+                      isDark: isDark,
+                    ),
+                    value: _allSchools.any((s) => s['id'].toString() == auth.currentSchool?.id.toString())
+                        ? auth.currentSchool?.id.toString()
+                        : null,
+                    items: _allSchools.map((s) {
+                      return DropdownMenuItem<String>(
+                        value: s['id'].toString(),
+                        child: Text(
+                          s['name'] ?? '',
+                          style: TextStyle(color: isDark ? SchoolTheme.textPrimary : Colors.black87),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (val) async {
+                      if (val != null) {
+                        final selectedMap = _allSchools.firstWhere((s) => s['id'].toString() == val);
+                        final schoolObj = School.fromJson(selectedMap as Map<String, dynamic>);
+                        
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Cambiando de colegio...'), duration: Duration(seconds: 1)),
+                        );
+                        
+                        await auth.changeSchool(schoolObj);
+                        _loadActiveDashboardData();
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
           // Section Preferences
-          const Text(
+          Text(
             'Preferencias',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+            ),
           ),
           const SizedBox(height: 10),
-          Card(
-            color: Theme.of(context).cardColor,
-            elevation: 1,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          Container(
+            decoration: SchoolTheme.cardDecoration(isDark: isDark),
             child: Column(
               children: [
                 SwitchListTile(
-                  activeColor: primary,
-                  title: const Text('Notificaciones Push'),
-                  subtitle: const Text('Recibir avisos de nuevas tareas y préstamos', style: TextStyle(fontSize: 12)),
+                  activeColor: SchoolTheme.electricCyan,
+                  title: Text(
+                    'Notificaciones Push',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Recibir avisos de nuevas tareas y préstamos',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                    ),
+                  ),
                   value: _pushNotificationsEnabled,
                   onChanged: (val) {
                     setState(() {
@@ -1297,14 +1822,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     });
                   },
                 ),
-                const Divider(height: 1),
+                Divider(color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade200, height: 1),
                 ListTile(
-                  title: const Text('Tema de la aplicación'),
-                  subtitle: const Text('Elegir la apariencia visual del sistema', style: TextStyle(fontSize: 12)),
+                  title: Text(
+                    'Tema de la aplicación',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Elegir la apariencia visual del sistema',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                    ),
+                  ),
                   trailing: DropdownButton<String>(
                     value: auth.themeSetting,
-                    dropdownColor: Theme.of(context).cardColor,
-                    style: TextStyle(color: Theme.of(context).textTheme.bodyLarge?.color),
+                    dropdownColor: isDark ? SchoolTheme.surfaceElevated : Colors.white,
+                    style: TextStyle(color: isDark ? SchoolTheme.textPrimary : Colors.black87),
                     underline: const SizedBox(),
                     items: const [
                       DropdownMenuItem(
@@ -1330,81 +1867,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
-
-          // Section Change Password
-          const Text(
-            'Seguridad - Cambiar Contraseña',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            color: Theme.of(context).cardColor,
-            elevation: 1,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.all(18.0),
-              child: Form(
-                key: _changePasswordFormKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      controller: _currentPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña Actual',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) return 'Ingresa tu contraseña actual';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _newPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Nueva Contraseña',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) return 'Ingresa una nueva contraseña';
-                        if (value.length < 6) return 'Debe tener al menos 6 caracteres';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _confirmPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Confirmar Nueva Contraseña',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value != _newPasswordController.text) return 'Las contraseñas no coinciden';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      onPressed: () => _submitChangePassword(primary),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      child: const Text('Actualizar Contraseña', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 30),
         ],
       ),
     );
@@ -1681,7 +2143,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       await ApiClient.postSchoolData(
                         apiUrl,
-                        '/campus/tareas',
+                        '/campus/tareas/',
                         {
                           'materia_id': selectedMateriaId,
                           'titulo': _taskTitleController.text.trim(),
@@ -1724,6 +2186,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
         final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -1903,47 +2366,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
 
                   // Botón para enviar pedido
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  SafeArea(
+                    top: false,
+                    bottom: true,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16.0,
+                        12.0,
+                        16.0,
+                        36.0 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            elevation: 4,
+                          ),
+                          onPressed: cart.isEmpty
+                              ? null
+                              : () async {
+                                  Navigator.pop(context); // Cerrar bottom sheet
+                                  try {
+                                    // Transformar al formato que espera el backend
+                                    final orderItems = cart.map((item) => {
+                                      'tool_id': item['tool_id'],
+                                      'category_id': null,
+                                      'quantity': item['quantity'],
+                                    }).toList();
+
+                                    await ApiClient.postSchoolData(
+                                      apiUrl,
+                                      '/orders',
+                                      {'items': orderItems},
+                                      token,
+                                    );
+
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Row(
+                                            children: [
+                                              Icon(Icons.check_circle, color: Colors.white),
+                                              SizedBox(width: 10),
+                                              Text(
+                                                'Pedido hecho',
+                                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                                              ),
+                                            ],
+                                          ),
+                                          backgroundColor: Colors.green,
+                                          duration: Duration(seconds: 4),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
+                                    _loadActiveDashboardData();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Error al enviar pedido: $e'), backgroundColor: Colors.redAccent),
+                                      );
+                                    }
+                                  }
+                                },
+                          child: const Text('Enviar Pedido al Pañolero', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
-                        onPressed: cart.isEmpty
-                            ? null
-                            : () async {
-                                Navigator.pop(context); // Cerrar bottom sheet
-                                try {
-                                  // Transformar al formato que espera el backend
-                                  final orderItems = cart.map((item) => {
-                                    'tool_id': item['tool_id'],
-                                    'category_id': null,
-                                    'quantity': item['quantity'],
-                                  }).toList();
-
-                                  await ApiClient.postSchoolData(
-                                    apiUrl,
-                                    '/orders',
-                                    {'items': orderItems},
-                                    token,
-                                  );
-
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Pedido enviado con éxito al Pañol')),
-                                  );
-                                  _loadActiveDashboardData();
-                                } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Error al enviar pedido: $e'), backgroundColor: Colors.redAccent),
-                                  );
-                                }
-                              },
-                        child: const Text('Enviar Pedido al Pañolero', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ),
@@ -1963,18 +2454,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           Container(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             child: TabBar(
-              labelColor: primaryColor,
+              labelColor: isDark ? SchoolTheme.electricCyan : primaryColor,
               unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-              indicatorColor: primaryColor,
+              indicatorColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+              indicatorWeight: 3,
               tabs: const [
-                Tab(icon: Icon(Icons.people_alt_rounded), text: 'Usuarios'),
+                Tab(icon: Icon(Icons.badge_rounded), text: 'Personal'),
                 Tab(icon: Icon(Icons.class_rounded), text: 'Cursos'),
+                Tab(icon: Icon(Icons.campaign_rounded), text: 'Notificaciones'),
               ],
             ),
           ),
@@ -1983,6 +2476,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 _buildAdminUsersTab(),
                 _buildAdminCursosTab(),
+                _buildAdminNotificationsTab(),
               ],
             ),
           ),
@@ -2004,8 +2498,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return 'Administradores';
         case 'profesor':
           return 'Docentes';
-        case 'alumno':
-          return 'Alumnos';
+        case 'secretaria':
+        case 'secretario':
+          return 'Secretaría';
+        case 'preceptor':
+          return 'Preceptores';
         case 'bibliotecario':
           return 'Bibliotecarios';
         case 'oficina_alumnos':
@@ -2017,17 +2514,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    final filteredUsers = _fetchedData.where((u) {
+    // Excluir alumnos: el panel de administración gestiona únicamente personal del colegio
+    final staffUsers = _fetchedData.where((u) {
+      final roleId = u['role_id'] as int?;
+      final roleName = (u['role_name'] ?? '').toString().toLowerCase();
+      if (roleId == 5 || roleName == 'alumno') return false;
+      return true;
+    }).toList();
+
+    final filteredUsers = staffUsers.where((u) {
       if (_selectedFilterRoleId == 0) return true;
       final roleId = u['role_id'] as int?;
       return roleId == _selectedFilterRoleId;
     }).toList();
 
+    final staffRoles = _adminRoles.where((role) {
+      final roleId = role['id'] as int?;
+      final roleName = (role['name'] as String? ?? '').toLowerCase();
+      return roleId != 5 && roleName != 'alumno';
+    }).toList();
+
     return Column(
       children: [
         Container(
-          height: 50,
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          height: 52,
+          color: isDark ? SchoolTheme.surfaceDark : Colors.white,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -2035,10 +2546,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: ChoiceChip(
-                  label: Text('Todos', style: TextStyle(fontSize: 12, color: _selectedFilterRoleId == 0 ? Colors.white : (isDark ? Colors.white70 : Colors.black87))),
+                  label: Text(
+                    'Todo el Personal (${staffUsers.length})',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: _selectedFilterRoleId == 0 ? FontWeight.bold : FontWeight.normal,
+                      color: _selectedFilterRoleId == 0 ? Colors.white : (isDark ? SchoolTheme.textSecondary : Colors.black87),
+                    ),
+                  ),
                   selected: _selectedFilterRoleId == 0,
-                  selectedColor: primaryColor,
-                  backgroundColor: isDark ? const Color(0xFF334155) : Colors.grey.withOpacity(0.15),
+                  selectedColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                  backgroundColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.withOpacity(0.15),
+                  shape: RoundedRectangleBorder(borderRadius: SchoolTheme.chipRadius),
+                  side: BorderSide(
+                    color: _selectedFilterRoleId == 0 ? SchoolTheme.electricBlue : (isDark ? SchoolTheme.borderSubtle : Colors.transparent),
+                  ),
                   onSelected: (val) {
                     if (val) {
                       setState(() {
@@ -2048,17 +2570,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                 ),
               ),
-              ..._adminRoles.map((role) {
+              ...staffRoles.map((role) {
                 final roleId = role['id'] as int;
                 final roleName = role['name'] as String? ?? '';
                 final isSelected = _selectedFilterRoleId == roleId;
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
-                    label: Text(getRoleLabel(roleName), style: TextStyle(fontSize: 12, color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87))),
+                    label: Text(
+                      getRoleLabel(roleName),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected ? Colors.white : (isDark ? SchoolTheme.textSecondary : Colors.black87),
+                      ),
+                    ),
                     selected: isSelected,
-                    selectedColor: primaryColor,
-                    backgroundColor: isDark ? const Color(0xFF334155) : Colors.grey.withOpacity(0.15),
+                    selectedColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                    backgroundColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.withOpacity(0.15),
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.chipRadius),
+                    side: BorderSide(
+                      color: isSelected ? SchoolTheme.electricBlue : (isDark ? SchoolTheme.borderSubtle : Colors.transparent),
+                    ),
                     onSelected: (val) {
                       if (val) {
                         setState(() {
@@ -2074,20 +2607,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
 
         Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Usuarios del Sistema',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Personal Institucional',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Docentes, preceptores, secretaría y administración',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               ElevatedButton.icon(
-                icon: const Icon(Icons.person_add_rounded),
-                label: const Text('Crear Usuario'),
+                icon: const Icon(Icons.person_add_rounded, size: 18),
+                label: const Text('Alta Personal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
+                  backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
                   foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                  elevation: 2,
                 ),
                 onPressed: () {
                   _showCreateUserDialog(primaryColor);
@@ -2098,32 +2652,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         Expanded(
           child: filteredUsers.isEmpty
-              ? const Center(child: Text('No hay usuarios en este rol.'))
+              ? Center(
+                  child: Text(
+                    'No hay miembros del personal en este rol.',
+                    style: TextStyle(color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                  ),
+                )
               : ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
                   itemCount: filteredUsers.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final item = filteredUsers[index];
                     final name = item['name'] ?? 'Usuario';
                     final email = item['email'] ?? 'Sin email';
-                    final dni = item['dni'] ?? 'Sin DNI';
+                    final rawDni = item['dni'] ?? (item['alumno_profile'] != null ? item['alumno_profile']['dni'] : null);
+                    final dni = (rawDni != null && rawDni.toString().trim().isNotEmpty) ? rawDni.toString().trim() : 'Sin DNI';
                     final dashboards = (item['dashboards'] as List<dynamic>?)?.join(', ') ?? 'Ninguno';
 
                     return Card(
-                      color: Theme.of(context).cardColor,
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: SchoolTheme.cardRadius,
+                        side: BorderSide(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, width: 1),
+                      ),
                       child: ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: Colors.blueGrey,
-                          child: Icon(Icons.person, color: Colors.white),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        leading: CircleAvatar(
+                          backgroundColor: isDark ? SchoolTheme.electricBlue.withOpacity(0.15) : Colors.blueGrey.shade100,
+                          child: Icon(
+                            Icons.person_rounded,
+                            color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                          ),
                         ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('$email | DNI: $dni\nPaneles: $dashboards'),
+                        title: Text(
+                          name,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            '$email | DNI: $dni\nPaneles: $dashboards',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
                         isThreeLine: true,
                         trailing: IconButton(
-                          icon: const Icon(Icons.edit, color: Colors.blueGrey),
+                          icon: Icon(
+                            Icons.edit_rounded,
+                            color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                          ),
                           onPressed: () {
                             _showEditUserDialog(primaryColor, item);
                           },
@@ -2173,15 +2756,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Column(
       children: [
         Container(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Crear Curso/División', style: TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Crear Curso', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    elevation: 2,
+                  ),
                   onPressed: () => _showCreateCursoDialogAdmin(primaryColor),
                 ),
               ),
@@ -2189,37 +2777,59 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.menu_book_rounded, size: 16),
-                  label: const Text('Crear Materia', style: TextStyle(fontSize: 12)),
+                  label: const Text('Crear Materia', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: isDark ? SchoolTheme.electricCyan : primaryColor,
+                    side: BorderSide(color: isDark ? SchoolTheme.electricBlue : primaryColor),
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                  ),
                   onPressed: () => _showCreateMateriaDialogAdmin(primaryColor),
                 ),
               ),
             ],
           ),
         ),
-        const Divider(height: 1),
+        Divider(height: 1, color: isDark ? SchoolTheme.borderSubtle : Colors.black12),
         Expanded(
           child: _adminCourses.isEmpty
-              ? const Center(child: Text('No hay cursos creados.'))
+              ? Center(
+                  child: Text(
+                    'No hay cursos creados.',
+                    style: TextStyle(color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                  ),
+                )
               : ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
                   children: years.map((yr) {
                     final yrCourses = _adminCourses.where((c) => getCursoAnio(c) == yr).toList();
                     if (yrCourses.isEmpty) return const SizedBox.shrink();
                     
                     return Card(
-                      color: Theme.of(context).cardColor,
-                      elevation: 1,
+                      color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+                      elevation: 0,
                       margin: const EdgeInsets.only(bottom: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: SchoolTheme.cardRadius,
+                        side: BorderSide(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, width: 1),
+                      ),
                       child: ExpansionTile(
-                        leading: Icon(Icons.school, color: primaryColor),
-                        title: Text(yr, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${yrCourses.length} división(es)'),
+                        leading: CircleAvatar(
+                          backgroundColor: isDark ? SchoolTheme.electricBlue.withOpacity(0.15) : Colors.blueGrey.shade100,
+                          child: Icon(Icons.school_rounded, color: isDark ? SchoolTheme.electricCyan : primaryColor),
+                        ),
+                        title: Text(yr, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        subtitle: Text(
+                          '${yrCourses.length} división(es)',
+                          style: TextStyle(color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
                         children: yrCourses.map((c) {
                           return ListTile(
                             title: Text(c['nombre'] ?? 'Sin Nombre', style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('Turno: ${c['turno'] ?? ''} | Preceptor: ${c['preceptor_principal_name'] ?? 'Sin asignar'}'),
-                            trailing: const Icon(Icons.settings),
+                            subtitle: Text(
+                              'Turno: ${c['turno'] ?? ''} | Preceptor: ${c['preceptor_principal_name'] ?? 'Sin asignar'}',
+                              style: TextStyle(fontSize: 12, color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                            ),
+                            trailing: Icon(Icons.settings_rounded, color: isDark ? SchoolTheme.electricCyan : primaryColor),
                             onTap: () => _showConfigureCursoDialog(c),
                           );
                         }).toList(),
@@ -2472,193 +3082,1024 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showCreateUserDialog(Color primaryColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final nameCtrl = TextEditingController();
     final apellidoCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final passCtrl = TextEditingController();
     final dniCtrl = TextEditingController();
+    bool obscurePassword = true;
+    bool isSubmitting = false;
 
-    // Map system roles dynamically from _adminRoles or fallback to static list
-    final systemRoles = _adminRoles.isNotEmpty
-        ? _adminRoles.map((role) {
+    // Solo roles de personal institucional (excluir alumnos de forma estricta)
+    final candidateRoles = _adminRoles.isNotEmpty
+        ? _adminRoles.where((role) {
+            final roleId = role['id'] as int?;
+            final roleName = (role['name'] as String? ?? '').toLowerCase();
+            return roleId != 5 && roleName != 'alumno';
+          }).map((role) {
             final roleId = role['id'] as int;
             final roleName = role['name'] as String? ?? '';
             String label = roleName;
+            IconData icon = Icons.badge_outlined;
             switch (roleName.toLowerCase()) {
-              case 'superadmin': label = 'Super Admin'; break;
-              case 'admin': label = 'Administrador'; break;
-              case 'profesor': label = 'Docente / Profesor'; break;
-              case 'alumno': label = 'Alumno'; break;
-              case 'bibliotecario': label = 'Bibliotecario'; break;
-              case 'oficina_alumnos': label = 'Oficina de Alumnos'; break;
-              case 'panol': label = 'Pañolero'; break;
+              case 'superadmin':
+                label = 'Super Admin';
+                icon = Icons.admin_panel_settings_rounded;
+                break;
+              case 'admin':
+                label = 'Administrador';
+                icon = Icons.admin_panel_settings_rounded;
+                break;
+              case 'secretaria':
+              case 'secretario':
+                label = 'Secretaría';
+                icon = Icons.assignment_ind_rounded;
+                break;
+              case 'preceptor':
+                label = 'Preceptor';
+                icon = Icons.supervisor_account_rounded;
+                break;
+              case 'profesor':
+                label = 'Docente / Profesor';
+                icon = Icons.school_rounded;
+                break;
+              case 'bibliotecario':
+                label = 'Bibliotecario';
+                icon = Icons.menu_book_rounded;
+                break;
+              case 'oficina_alumnos':
+                label = 'Oficina de Alumnos';
+                icon = Icons.groups_rounded;
+                break;
+              case 'panol':
+                label = 'Pañolero';
+                icon = Icons.inventory_2_rounded;
+                break;
             }
-            return {'id': roleId, 'label': label};
+            return {'id': roleId, 'label': label, 'icon': icon};
           }).toList()
         : [
-            {'id': 1, 'label': 'Super Admin'},
-            {'id': 2, 'label': 'Administrador'},
-            {'id': 3, 'label': 'Docente / Profesor'},
-            {'id': 4, 'label': 'Alumno'},
-            {'id': 5, 'label': 'Bibliotecario'},
-            {'id': 6, 'label': 'Oficina de Alumnos'},
-            {'id': 7, 'label': 'Pañolero'},
+            {'id': 1, 'label': 'Super Admin', 'icon': Icons.admin_panel_settings_rounded},
+            {'id': 2, 'label': 'Administrador', 'icon': Icons.admin_panel_settings_rounded},
+            {'id': 9, 'label': 'Secretaría', 'icon': Icons.assignment_ind_rounded},
+            {'id': 8, 'label': 'Preceptor', 'icon': Icons.supervisor_account_rounded},
+            {'id': 4, 'label': 'Docente / Profesor', 'icon': Icons.school_rounded},
+            {'id': 3, 'label': 'Pañolero', 'icon': Icons.inventory_2_rounded},
+            {'id': 6, 'label': 'Oficina de Alumnos', 'icon': Icons.groups_rounded},
+            {'id': 7, 'label': 'Bibliotecario', 'icon': Icons.menu_book_rounded},
           ];
-    int selectedRoleId = systemRoles.any((r) => r['label'] == 'Alumno')
-        ? systemRoles.firstWhere((r) => r['label'] == 'Alumno')['id'] as int
-        : (systemRoles.isNotEmpty ? systemRoles.first['id'] as int : 4);
+
+    int selectedRoleId = candidateRoles.any((r) => r['label'] == 'Docente / Profesor')
+        ? candidateRoles.firstWhere((r) => r['label'] == 'Docente / Profesor')['id'] as int
+        : (candidateRoles.isNotEmpty ? candidateRoles.first['id'] as int : 4);
 
     final availableDashboards = [
-      {'id': 'profesor', 'label': 'Profesor'},
-      {'id': 'panol', 'label': 'Pañolero'},
-      {'id': 'biblioteca', 'label': 'Bibliotecario'},
-      {'id': 'oficina_alumnos', 'label': 'Of. Alumnos'},
-      {'id': 'admin', 'label': 'Administrador'},
+      {'id': 'profesor', 'label': 'Profesor', 'icon': Icons.school_rounded},
+      {'id': 'preceptor', 'label': 'Preceptor', 'icon': Icons.supervisor_account_rounded},
+      {'id': 'secretaria', 'label': 'Secretaría', 'icon': Icons.assignment_ind_rounded},
+      {'id': 'ofalumnos', 'label': 'Of. Alumnos', 'icon': Icons.groups_rounded},
+      {'id': 'panol', 'label': 'Pañolero', 'icon': Icons.inventory_2_rounded},
+      {'id': 'biblioteca', 'label': 'Bibliotecario', 'icon': Icons.menu_book_rounded},
+      {'id': 'admin', 'label': 'Administrador', 'icon': Icons.admin_panel_settings_rounded},
     ];
     final selectedDashboards = <String>[];
     String selectedTeacherType = 'aula';
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateModal) {
-            final selectedRole = systemRoles.firstWhere((r) => r['id'] == selectedRoleId, orElse: () => {'label': ''});
-            final isTeacher = selectedRole['label'].toString().toLowerCase().contains('docente') || 
-                              selectedRole['label'].toString().toLowerCase().contains('profesor') ||
-                              selectedDashboards.contains('profesor');
+            final selectedRole = candidateRoles.firstWhere(
+              (r) => r['id'] == selectedRoleId,
+              orElse: () => {'id': 0, 'label': '', 'icon': Icons.badge_outlined},
+            );
+            final roleLabelLower = selectedRole['label'].toString().toLowerCase();
+            final isTeacher = roleLabelLower.contains('docente') ||
+                roleLabelLower.contains('profesor') ||
+                selectedDashboards.contains('profesor');
 
             return AlertDialog(
-              title: const Text('Nuevo Usuario'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nombre')),
-                    TextField(controller: apellidoCtrl, decoration: const InputDecoration(labelText: 'Apellido')),
-                    TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Correo Electrónico (Gmail)')),
-                    TextField(controller: passCtrl, decoration: const InputDecoration(labelText: 'Contraseña'), obscureText: true),
-                    TextField(controller: dniCtrl, decoration: const InputDecoration(labelText: 'DNI')),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<int>(
-                      value: selectedRoleId,
-                      decoration: const InputDecoration(labelText: 'Rol Principal', border: OutlineInputBorder()),
-                      items: systemRoles.map((role) {
-                        return DropdownMenuItem<int>(
-                          value: role['id'] as int,
-                          child: Text(role['label'] as String),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setStateModal(() {
-                            selectedRoleId = val;
-                          });
-                        }
-                      },
+              backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: SchoolTheme.dialogRadius),
+              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              actionsPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (isDark ? SchoolTheme.electricBlue : primaryColor).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    if (isTeacher) ...[
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        value: selectedTeacherType,
-                        decoration: const InputDecoration(labelText: 'Tipo de Profesor', border: OutlineInputBorder()),
-                        items: const [
-                          DropdownMenuItem(value: 'aula', child: Text('Profesor de Aula')),
-                          DropdownMenuItem(value: 'taller', child: Text('Profesor de Taller')),
+                    child: Icon(
+                      Icons.person_add_rounded,
+                      color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Alta de Personal',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                          ),
+                        ),
+                        Text(
+                          'Docentes, preceptores, secretaría y administración',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: MediaQuery.of(context).size.width * 0.9,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Nombre y Apellido
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: InputDecoration(
+                                labelText: 'Nombre *',
+                                prefixIcon: const Icon(Icons.person_outline, size: 20),
+                                filled: true,
+                                fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: apellidoCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: InputDecoration(
+                                labelText: 'Apellido *',
+                                prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                                filled: true,
+                                fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // DNI
+                      TextField(
+                        controller: dniCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'DNI *',
+                          hintText: 'Sin puntos ni espacios',
+                          prefixIcon: const Icon(Icons.pin_outlined, size: 20),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          isDense: true,
+                        ),
                         onChanged: (val) {
-                          if (val != null) {
+                          if (passCtrl.text.isEmpty && val.trim().isNotEmpty) {
                             setStateModal(() {
-                              selectedTeacherType = val;
+                              passCtrl.text = 'Personal${val.trim()}!';
                             });
                           }
                         },
                       ),
-                    ],
-                    const SizedBox(height: 16),
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Acceso a Dashboards adicionales:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                    ...availableDashboards.map((db) {
-                      final id = db['id']!;
-                      final isSelected = selectedDashboards.contains(id);
-                      return CheckboxListTile(
-                        title: Text(db['label']!),
-                        value: isSelected,
+                      const SizedBox(height: 12),
+
+                      // Correo Electrónico
+                      TextField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: 'Correo Electrónico (Gmail) *',
+                          hintText: 'ejemplo@gmail.com',
+                          prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Contraseña inicial
+                      TextField(
+                        controller: passCtrl,
+                        obscureText: obscurePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña Inicial *',
+                          prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscurePassword ? Icons.visibility_off : Icons.visibility,
+                              size: 20,
+                              color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                            ),
+                            onPressed: () {
+                              setStateModal(() {
+                                obscurePassword = !obscurePassword;
+                              });
+                            },
+                          ),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          isDense: true,
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.auto_awesome, size: 14),
+                          label: const Text('Generar contraseña temporal', style: TextStyle(fontSize: 11)),
+                          onPressed: () {
+                            final dniVal = dniCtrl.text.trim();
+                            setStateModal(() {
+                              passCtrl.text = dniVal.isNotEmpty ? 'Personal$dniVal!' : 'Personal2026!';
+                              obscurePassword = false;
+                            });
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Rol Principal
+                      DropdownButtonFormField<int>(
+                        value: selectedRoleId,
+                        decoration: InputDecoration(
+                          labelText: 'Rol Principal Institucional *',
+                          prefixIcon: const Icon(Icons.security_rounded, size: 20),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          isDense: true,
+                        ),
+                        items: candidateRoles.map((role) {
+                          return DropdownMenuItem<int>(
+                            value: role['id'] as int,
+                            child: Row(
+                              children: [
+                                Icon(role['icon'] as IconData, size: 18, color: isDark ? SchoolTheme.electricCyan : primaryColor),
+                                const SizedBox(width: 8),
+                                Text(role['label'] as String, style: const TextStyle(fontSize: 14)),
+                              ],
+                            ),
+                          );
+                        }).toList(),
                         onChanged: (val) {
-                          setStateModal(() {
-                            if (val == true) {
-                              selectedDashboards.add(id);
-                            } else {
-                              selectedDashboards.remove(id);
-                            }
-                          });
+                          if (val != null) {
+                            setStateModal(() {
+                              selectedRoleId = val;
+                            });
+                          }
                         },
-                      );
-                    }).toList(),
-                  ],
+                      ),
+
+                      // Tipo de profesor (si aplica)
+                      if (isTeacher) ...[
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          value: selectedTeacherType,
+                          decoration: InputDecoration(
+                            labelText: 'Tipo de Docente *',
+                            prefixIcon: const Icon(Icons.category_outlined, size: 20),
+                            filled: true,
+                            fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'aula', child: Text('Profesor de Aula')),
+                            DropdownMenuItem(value: 'taller', child: Text('Profesor de Taller')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setStateModal(() {
+                                selectedTeacherType = val;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+
+                      const SizedBox(height: 16),
+                      Text(
+                        'Paneles y Módulos adicionales permitidos:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: availableDashboards.map((db) {
+                          final id = db['id'] as String;
+                          final label = db['label'] as String;
+                          final icon = db['icon'] as IconData;
+                          final isSelected = selectedDashboards.contains(id);
+                          return FilterChip(
+                            avatar: Icon(
+                              icon,
+                              size: 16,
+                              color: isSelected ? Colors.white : (isDark ? SchoolTheme.textSecondary : Colors.black54),
+                            ),
+                            label: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                color: isSelected ? Colors.white : (isDark ? SchoolTheme.textPrimary : Colors.black87),
+                              ),
+                            ),
+                            selected: isSelected,
+                            selectedColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                            backgroundColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.withOpacity(0.12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            showCheckmark: false,
+                            onSelected: (val) {
+                              setStateModal(() {
+                                if (val) {
+                                  selectedDashboards.add(id);
+                                } else {
+                                  selectedDashboards.remove(id);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.white),
-                  onPressed: () async {
-                    if (nameCtrl.text.isEmpty || apellidoCtrl.text.isEmpty || emailCtrl.text.isEmpty || passCtrl.text.isEmpty || dniCtrl.text.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Completar todos los campos requeridos')));
-                      return;
-                    }
-                    final auth = Provider.of<AuthProvider>(context, listen: false);
-                    try {
-                      final fullName = '${nameCtrl.text.trim()} ${apellidoCtrl.text.trim()}';
-                      
-                      // 1. Registrar en el Backend Local de la Escuela
-                      await ApiClient.postSchoolData(
-                        auth.currentSchool!.apiUrl!,
-                        '/users/',
-                        {
-                          'name': fullName,
-                          'email': emailCtrl.text.trim(),
-                          'password': passCtrl.text,
-                          'dni': dniCtrl.text.trim(),
-                          'role_id': selectedRoleId,
-                          'tipo': isTeacher ? selectedTeacherType : null,
-                          'dashboards': selectedDashboards,
+                TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton.icon(
+                  icon: isSubmitting
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.person_add_rounded, size: 16),
+                  label: Text(isSubmitting ? 'Registrando...' : 'Crear Personal'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final nombre = nameCtrl.text.trim();
+                          final apellido = apellidoCtrl.text.trim();
+                          final email = emailCtrl.text.trim();
+                          final pass = passCtrl.text.trim();
+                          final dni = dniCtrl.text.trim();
+
+                          if (nombre.isEmpty || apellido.isEmpty || email.isEmpty || pass.isEmpty || dni.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Por favor completa todos los campos obligatorios (*)'),
+                                backgroundColor: Colors.orange,
+                              ),
+                            );
+                            return;
+                          }
+
+                          setStateModal(() => isSubmitting = true);
+                          final auth = Provider.of<AuthProvider>(context, listen: false);
+                          try {
+                            final fullName = '$nombre $apellido';
+                            await ApiClient.postSchoolData(
+                              auth.currentSchool!.apiUrl!,
+                              '/users/',
+                              {
+                                'name': fullName,
+                                'email': email,
+                                'password': pass,
+                                'dni': dni,
+                                'role_id': selectedRoleId,
+                                'tipo': isTeacher ? selectedTeacherType : null,
+                                'dashboards': selectedDashboards,
+                              },
+                              auth.schoolToken!,
+                            );
+
+                            // Sincronizar en la tabla centralizada personal_institucional de Supabase
+                            try {
+                              final roleMap = candidateRoles.firstWhere(
+                                (r) => r['id'] == selectedRoleId,
+                                orElse: () => {'label': 'personal'},
+                              )['label'].toString().toLowerCase();
+
+                              String normalizedRole = 'personal';
+                              if (roleMap.contains('admin')) {
+                                normalizedRole = 'admin';
+                              } else if (roleMap.contains('docente') || roleMap.contains('profesor')) {
+                                normalizedRole = 'profesor';
+                              } else if (roleMap.contains('secretaria')) {
+                                normalizedRole = 'secretaria';
+                              } else if (roleMap.contains('preceptor')) {
+                                normalizedRole = 'preceptor';
+                              } else if (roleMap.contains('pañol') || roleMap.contains('panol')) {
+                                normalizedRole = 'panol';
+                              } else if (roleMap.contains('bibliotec')) {
+                                normalizedRole = 'bibliotecario';
+                              } else if (roleMap.contains('oficina')) {
+                                normalizedRole = 'oficina_alumnos';
+                              }
+
+                              await Supabase.instance.client.from('personal_institucional').upsert({
+                                'escuela_id': auth.currentSchool!.id,
+                                'dni': dni,
+                                'nombre_completo': fullName,
+                                'correo_electronico': email,
+                                'contrasena': pass,
+                                'rol_principal': normalizedRole,
+                                'tipo_profesor': isTeacher ? selectedTeacherType : null,
+                                'dashboards': selectedDashboards,
+                                'activo': true,
+                              }, onConflict: 'correo_electronico,escuela_id');
+                            } catch (se) {
+                              debugPrint('Aviso: no se pudo sincronizar personal con Supabase: $se');
+                            }
+
+                            Navigator.pop(context);
+                            _loadActiveDashboardData();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Personal "$fullName" creado con éxito'),
+                                backgroundColor: Colors.green.shade800,
+                              ),
+                            );
+                          } catch (e) {
+                            setStateModal(() => isSubmitting = false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Error al crear personal: $e'),
+                                backgroundColor: Colors.redAccent,
+                              ),
+                            );
+                          }
                         },
-                        auth.schoolToken!,
-                      );
-
-                      // 2. Registrar en la Base de Datos centralizada de Alumnos en Supabase (si es Alumno)
-                      final selectedRole = systemRoles.firstWhere((r) => r['id'] == selectedRoleId, orElse: () => {'label': ''});
-                      final bool isStudent = selectedRole['label'].toString().toLowerCase().contains('alumno') || selectedRoleId == 4;
-                      if (isStudent) {
-                        try {
-                          await Supabase.instance.client.from('alumnos').insert({
-                            'nombre_completo': nameCtrl.text.trim(),
-                            'apellido': apellidoCtrl.text.trim(),
-                            'dni': dniCtrl.text.trim(),
-                            'correo_electronico': emailCtrl.text.trim(),
-                            'contrasena': passCtrl.text,
-                            'escuela_id': auth.currentSchool!.id,
-                          });
-                        } catch (se) {
-                          debugPrint('Error registrando alumno en Supabase (advertencia): $se');
-                        }
-                      }
-
-                      Navigator.pop(context);
-                      _loadActiveDashboardData();
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Usuario creado con éxito')));
-                    } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-                    }
-                  },
-                  child: const Text('Crear'),
                 ),
               ],
             );
-          }
+          },
+        );
+      },
+    );
+  }
+
+  // Pestaña de Notificaciones y Comunicados para el Administrador
+  Widget _buildAdminNotificationsTab() {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final primaryColor = auth.getPrimaryColor();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      children: [
+        // Action Bar
+        Container(
+          color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Comunicados Institucionales',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Emisión de avisos masivos y auditoría de alertas',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                tooltip: 'Actualizar',
+                color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                onPressed: _fetchAdminNotifications,
+              ),
+              const SizedBox(width: 4),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.campaign_rounded, size: 18),
+                label: const Text('Nuevo Aviso', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                  elevation: 2,
+                ),
+                onPressed: () => _showBroadcastNotificationDialog(primaryColor),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: isDark ? SchoolTheme.borderSubtle : Colors.black12),
+
+        // Listado de Notificaciones
+        Expanded(
+          child: _loadingAdminNotifications
+              ? Center(child: CircularProgressIndicator(color: isDark ? SchoolTheme.electricBlue : primaryColor))
+              : _adminNotifications.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.notifications_none_rounded,
+                              size: 56,
+                              color: isDark ? SchoolTheme.textSecondary.withOpacity(0.5) : Colors.black26,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Sin comunicados registrados',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Presiona "+ Nuevo Aviso" para enviar un comunicado institucional a toda la comunidad o a un grupo específico.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.fromLTRB(16, 12, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
+                      itemCount: _adminNotifications.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final notif = _adminNotifications[index];
+                        final title = notif['title'] ?? 'Sin título';
+                        final message = notif['message'] ?? '';
+                        final type = (notif['type'] ?? 'info').toString().toLowerCase();
+                        final createdAt = notif['created_at']?.toString() ?? '';
+
+                        Color badgeBg;
+                        Color badgeFg;
+                        IconData icon;
+                        String typeLabel = type.toUpperCase();
+
+                        switch (type) {
+                          case 'urgente':
+                            badgeBg = Colors.red.withOpacity(0.15);
+                            badgeFg = Colors.red;
+                            icon = Icons.error_outline_rounded;
+                            break;
+                          case 'alerta':
+                            badgeBg = Colors.amber.withOpacity(0.15);
+                            badgeFg = Colors.amber.shade800;
+                            icon = Icons.warning_amber_rounded;
+                            break;
+                          case 'comunicado':
+                            badgeBg = Colors.blue.withOpacity(0.15);
+                            badgeFg = Colors.blue;
+                            icon = Icons.campaign_rounded;
+                            break;
+                          default:
+                            badgeBg = Colors.teal.withOpacity(0.15);
+                            badgeFg = Colors.teal;
+                            icon = Icons.info_outline_rounded;
+                            typeLabel = 'INFO';
+                            break;
+                        }
+
+                        return Card(
+                          color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: SchoolTheme.cardRadius,
+                            side: BorderSide(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, width: 1),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: badgeBg,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(icon, size: 14, color: badgeFg),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            typeLabel,
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                              color: badgeFg,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    if (createdAt.isNotEmpty)
+                                      Text(
+                                        createdAt,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: isDark ? SchoolTheme.textSecondary : Colors.black45,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  title,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  message,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark ? SchoolTheme.textSecondary : Colors.black87,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
+  }
+
+  // Diálogo para emitir avisos/comunicados institucionales
+  void _showBroadcastNotificationDialog(Color primaryColor) {
+    final titleCtrl = TextEditingController();
+    final messageCtrl = TextEditingController();
+    String selectedTarget = 'all';
+    String selectedType = 'comunicado';
+    bool isSending = false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final targetOptions = [
+      {'id': 'all', 'label': 'Toda la Escuela (Personal, Alumnos y Tutores)'},
+      {'id': 'personal', 'label': 'Todo el Personal (Docentes, Preceptores, Secretaría)'},
+      {'id': 'profesor', 'label': 'Solo Docentes / Profesores'},
+      {'id': 'alumnos_tutores', 'label': 'Todos los Alumnos y Tutores'},
+      {'id': 'solo_tutores', 'label': 'Solo Tutores / Padres (Toda la escuela)'},
+      {'id': 'solo_alumnos', 'label': 'Solo Alumnos (Toda la escuela)'},
+      {'id': 'curso_alumnos_tutores', 'label': 'Curso específico: Alumnos y Tutores'},
+      {'id': 'curso_solo_tutores', 'label': 'Curso específico: Solo Tutores'},
+      {'id': 'curso_solo_alumnos', 'label': 'Curso específico: Solo Alumnos'},
+      {'id': 'preceptor', 'label': 'Solo Preceptores'},
+      {'id': 'secretaria', 'label': 'Solo Personal de Secretaría'},
+    ];
+
+    final typeOptions = [
+      {'id': 'comunicado', 'label': 'Comunicado Institucional', 'icon': Icons.campaign_rounded, 'color': Colors.blue},
+      {'id': 'info', 'label': 'Informativo General', 'icon': Icons.info_outline_rounded, 'color': Colors.teal},
+      {'id': 'alerta', 'label': 'Alerta Escolar', 'icon': Icons.warning_amber_rounded, 'color': Colors.amber.shade800},
+      {'id': 'urgente', 'label': 'Urgente / Importante', 'icon': Icons.error_outline_rounded, 'color': Colors.red},
+    ];
+
+    final Set<String> availableCoursesSet = {};
+    for (final c in _adminCourses) {
+      final name = c['nombre']?.toString().trim() ?? '';
+      if (name.isNotEmpty) {
+        availableCoursesSet.add(name);
+      } else {
+        final anio = c['anio']?.toString().trim() ?? '';
+        final div = c['division']?.toString().trim() ?? '';
+        final combined = '$anio $div'.trim();
+        if (combined.isNotEmpty) availableCoursesSet.add(combined);
+      }
+    }
+    if (availableCoursesSet.isEmpty) {
+      availableCoursesSet.addAll([
+        '1° 1ra', '1° 2da', '1° 3ra',
+        '2° 1ra', '2° 2da', '2° 3ra',
+        '3° 1ra', '3° 2da', '3° 3ra',
+        '4° 1ra', '4° 2da', '4° 3ra',
+        '5° 1ra', '5° 2da', '5° 3ra',
+        '6° 1ra', '6° 2da', '6° 3ra',
+        '7° 1ra', '7° 2da',
+      ]);
+    }
+    final availableCourses = availableCoursesSet.toList();
+    String selectedCurso = availableCourses.first;
+    bool sendWhatsApp = true;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            final isCourseTarget = selectedTarget.startsWith('curso_');
+            return AlertDialog(
+              backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: SchoolTheme.dialogRadius),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (isDark ? SchoolTheme.electricBlue : primaryColor).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.campaign_rounded, color: isDark ? SchoolTheme.electricCyan : primaryColor, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Nuevo Comunicado',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                            color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                          ),
+                        ),
+                        Text(
+                          'Enviar notificación institucional masiva',
+                          style: TextStyle(fontSize: 11, color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width * 0.9,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: titleCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Título del Comunicado *',
+                          hintText: 'Ej: Suspensión de clases por jornada pedagógica',
+                          prefixIcon: const Icon(Icons.title_rounded),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: messageCtrl,
+                        maxLines: 4,
+                        decoration: InputDecoration(
+                          labelText: 'Mensaje / Contenido *',
+                          hintText: 'Escribe el detalle del aviso o circular...',
+                          alignLabelWithHint: true,
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        value: selectedTarget,
+                        decoration: InputDecoration(
+                          labelText: 'Destinatarios *',
+                          prefixIcon: const Icon(Icons.groups_rounded),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        isExpanded: true,
+                        items: targetOptions.map((opt) => DropdownMenuItem<String>(
+                          value: opt['id'] as String,
+                          child: Text(
+                            opt['label'] as String,
+                            style: const TextStyle(fontSize: 13),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )).toList(),
+                        onChanged: (val) {
+                          if (val != null) setStateModal(() => selectedTarget = val);
+                        },
+                      ),
+                      if (isCourseTarget) ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          value: availableCourses.contains(selectedCurso) ? selectedCurso : availableCourses.first,
+                          decoration: InputDecoration(
+                            labelText: 'Seleccionar Curso / División *',
+                            prefixIcon: const Icon(Icons.class_rounded),
+                            filled: true,
+                            fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          isExpanded: true,
+                          items: availableCourses.map((c) => DropdownMenuItem<String>(
+                            value: c,
+                            child: Text(c, style: const TextStyle(fontSize: 13)),
+                          )).toList(),
+                          onChanged: (val) {
+                            if (val != null) setStateModal(() => selectedCurso = val);
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        value: selectedType,
+                        decoration: InputDecoration(
+                          labelText: 'Tipo de Notificación *',
+                          prefixIcon: const Icon(Icons.category_rounded),
+                          filled: true,
+                          fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        items: typeOptions.map((opt) {
+                          final color = opt['color'] as Color;
+                          final icon = opt['icon'] as IconData;
+                          return DropdownMenuItem<String>(
+                            value: opt['id'] as String,
+                            child: Row(
+                              children: [
+                                Icon(icon, size: 18, color: color),
+                                const SizedBox(width: 8),
+                                Text(opt['label'] as String, style: const TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) setStateModal(() => selectedType = val);
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: sendWhatsApp
+                              ? (isDark ? const Color(0xFF0F3822) : const Color(0xFFE8F5E9))
+                              : (isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade100),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: sendWhatsApp
+                                ? const Color(0xFF25D366).withOpacity(0.5)
+                                : Colors.transparent,
+                          ),
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                          secondary: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF25D366),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.chat_rounded, color: Colors.white, size: 20),
+                          ),
+                          title: const Text(
+                            'Enviar por WhatsApp (Bot)',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: const Text(
+                            'Emite el mensaje aislado por colegio con cabecera oficial',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: sendWhatsApp,
+                          activeColor: const Color(0xFF25D366),
+                          onChanged: (val) => setStateModal(() => sendWhatsApp = val),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSending ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton.icon(
+                  icon: isSending
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.send_rounded, size: 16),
+                  label: Text(isSending ? 'Emitiendo...' : 'Enviar Comunicado'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                  ),
+                  onPressed: isSending
+                      ? null
+                      : () async {
+                          final title = titleCtrl.text.trim();
+                          final message = messageCtrl.text.trim();
+                          if (title.isEmpty || message.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Por favor completa el título y el mensaje')),
+                            );
+                            return;
+                          }
+                          setStateModal(() => isSending = true);
+                          final auth = Provider.of<AuthProvider>(context, listen: false);
+                          try {
+                            final res = await ApiClient.postSchoolData(
+                              auth.currentSchool!.apiUrl!,
+                              '/notifications/broadcast',
+                              {
+                                'title': title,
+                                'message': message,
+                                'type': selectedType,
+                                'target': selectedTarget,
+                                'curso': isCourseTarget ? selectedCurso : null,
+                                'send_whatsapp': sendWhatsApp,
+                              },
+                              auth.schoolToken!,
+                            );
+                            Navigator.pop(context);
+                            _fetchAdminNotifications();
+                            final countMsg = res is Map && res['message'] != null
+                                ? res['message']
+                                : 'Comunicado enviado correctamente';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('$countMsg'),
+                                backgroundColor: Colors.green.shade800,
+                              ),
+                            );
+                          } catch (e) {
+                            setStateModal(() => isSending = false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Error al enviar comunicado: $e')),
+                            );
+                          }
+                        },
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -2916,6 +4357,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final apiUrl = auth.currentSchool?.apiUrl ?? '';
     final token = auth.schoolToken ?? '';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Filtrar los alumnos según la query de búsqueda (por Nombre, DNI o Legajo)
     final list = _fetchedData.where((item) {
@@ -2936,12 +4378,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(
                 child: TextField(
                   controller: _studentSearchController,
-                  decoration: InputDecoration(
-                    hintText: 'Buscar alumno por nombre, DNI o legajo...',
-                    prefixIcon: const Icon(Icons.search_rounded),
+                  decoration: SchoolTheme.inputDecoration(
+                    hintText: 'Buscar por nombre, DNI o legajo...',
+                    prefixIcon: Icons.search_rounded,
+                    isDark: isDark,
+                  ).copyWith(
                     suffixIcon: _studentSearchQuery.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear_rounded),
+                            icon: const Icon(Icons.clear_rounded, size: 20),
                             onPressed: () {
                               _studentSearchController.clear();
                               setState(() {
@@ -2950,10 +4394,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             },
                           )
                         : null,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
                   onChanged: (val) {
                     setState(() {
@@ -2964,19 +4405,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(width: 8),
               // Botón Filtros por Año
-              IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: auth.getSecondaryColor()),
-                icon: const Icon(Icons.filter_alt_rounded, color: Colors.black87),
-                onPressed: () => _showSearchFiltersDialog(auth.getPrimaryColor()),
-                tooltip: 'Filtrar alumnos por año/estado',
+              Container(
+                decoration: BoxDecoration(
+                  color: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade100,
+                  borderRadius: SchoolTheme.pillRadius,
+                  border: Border.all(color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade300),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.filter_alt_rounded, color: SchoolTheme.electricCyan),
+                  onPressed: () => _showSearchFiltersDialog(auth.getPrimaryColor()),
+                  tooltip: 'Filtrar alumnos por año/estado',
+                ),
               ),
               const SizedBox(width: 8),
               // Botón Agregar Legajo
-              IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: auth.getPrimaryColor()),
-                icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white),
-                onPressed: () => _showCreateStudentDialog(apiUrl, token),
-                tooltip: 'Registrar nuevo alumno',
+              Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [SchoolTheme.electricBlue, SchoolTheme.primaryBlueDark],
+                  ),
+                  borderRadius: SchoolTheme.pillRadius,
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white),
+                  onPressed: () => _showCreateStudentDialog(apiUrl, token),
+                  tooltip: 'Registrar nuevo alumno',
+                ),
               ),
             ],
           ),
@@ -2989,56 +4443,149 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.people_outline_rounded, size: 54, color: Colors.grey.withOpacity(0.4)),
+                      Icon(
+                        Icons.people_outline_rounded,
+                        size: 54,
+                        color: isDark ? Colors.white24 : Colors.grey.withOpacity(0.4),
+                      ),
                       const SizedBox(height: 12),
                       Text(
                         'No se encontraron alumnos.',
-                        style: TextStyle(color: Colors.grey.withOpacity(0.7)),
+                        style: TextStyle(
+                          color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                        ),
                       ),
                     ],
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 8,
+                    bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
+                  ),
                   itemCount: list.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final item = list[index];
-                    final name = '${item['nombre'] ?? 'Alumno'} ${item['apellido'] ?? ''}'.trim();
-                    final dni = item['dni']?.toString() ?? 'S/D';
-                    final legajo = item['legajo']?.toString() ?? 'S/L';
-                    
-                    final hist = item['historial'] as List<dynamic>? ?? [];
-                    final egreso = hist.isNotEmpty ? hist.map((h) => int.tryParse(h['anio']?.toString() ?? '') ?? 0).reduce((a, b) => a > b ? a : b).toString() : '-';
-                    final curso = hist.isNotEmpty ? hist.last['curso']?.toString() ?? 'S/C' : 'S/C';
+                    final rawNombre = (item['nombre'] ?? item['name'] ?? '').toString().trim();
+                    final cleanNombre = (rawNombre == 'null' || rawNombre == 'None') ? '' : rawNombre;
+                    final rawApellido = (item['apellido'] ?? '').toString().trim();
+                    final cleanApellido = (rawApellido == 'null' || rawApellido == 'None') ? '' : rawApellido;
 
-                    return Card(
-                      color: Theme.of(context).cardColor,
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: auth.getPrimaryColor().withOpacity(0.1),
-                          child: Icon(Icons.school, color: auth.getPrimaryColor()),
-                        ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('DNI: $dni | Legajo: $legajo\nEgreso: $egreso'),
-                        isThreeLine: true,
-                        onTap: () {
-                          _showStudentDetailDialog(apiUrl, token, item);
-                        },
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: auth.getSecondaryColor().withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            curso,
-                            style: TextStyle(
-                              color: auth.getSecondaryColor(),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                    String name = '$cleanNombre $cleanApellido'.trim();
+                    if (name.isEmpty && item['user'] != null && item['user'] is Map) {
+                      final uName = (item['user']['name'] ?? item['user']['nombre'] ?? '').toString().trim();
+                      if (uName.isNotEmpty && uName != 'null' && uName != 'None') name = uName;
+                    }
+                    if (name.isEmpty) {
+                      final tempDni = (item['dni'] ?? '').toString().trim();
+                      name = (tempDni.isNotEmpty && tempDni != 'null') ? 'Alumno DNI $tempDni' : 'Alumno';
+                    }
+
+                    final rawDni = item['dni'] ?? (item['user'] != null ? item['user']['dni'] : null);
+                    final dni = (rawDni != null && rawDni.toString().trim().isNotEmpty && rawDni.toString() != 'null') ? rawDni.toString().trim() : 'S/D';
+                    final legajo = item['legajo']?.toString().replaceAll('null', '') ?? 'S/L';
+                    
+                    String egreso = '-';
+                    String curso = 'S/C';
+                    try {
+                      final hist = item['historial'] as List<dynamic>? ?? [];
+                      if (hist.isNotEmpty) {
+                        int maxAnio = 0;
+                        for (var h in hist) {
+                          final anioStr = h['anio']?.toString() ?? '';
+                          final anioInt = int.tryParse(anioStr) ?? 0;
+                          if (anioInt > maxAnio) {
+                            maxAnio = anioInt;
+                          }
+                        }
+                        egreso = maxAnio > 0 ? maxAnio.toString() : '-';
+                        curso = hist.last['curso']?.toString() ?? 'S/C';
+                      }
+                    } catch (e) {
+                      debugPrint('Error parsing student history: $e');
+                    }
+
+                    return Container(
+                      decoration: SchoolTheme.cardDecoration(isDark: isDark),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: SchoolTheme.cardRadius,
+                          onTap: () {
+                            _showStudentDetailDialog(apiUrl, token, item);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: SchoolTheme.electricBlue.withOpacity(0.12),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: SchoolTheme.electricBlue.withOpacity(0.3),
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(Icons.school_rounded, color: SchoolTheme.electricCyan, size: 22),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'DNI: $dni  •  Legajo: $legajo',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                                        ),
+                                      ),
+                                      if (egreso != '-') ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Egreso: $egreso',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: SchoolTheme.electricBlue.withOpacity(0.15),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: SchoolTheme.electricBlue.withOpacity(0.3)),
+                                  ),
+                                  child: Text(
+                                    curso,
+                                    style: const TextStyle(
+                                      color: SchoolTheme.electricCyan,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -3051,6 +4598,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // Helper: Botón de acción compacto para el panel de Pañol
+  Widget _buildPanolActionButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required bool filled,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: filled ? color : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: filled ? null : Border.all(color: color.withOpacity(0.6)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: filled ? Colors.white : color),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: filled ? Colors.white : color,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // Panel Pañol: Sub-view de 3 pestañas (Categorías/Inventario, Pedidos, Préstamos activos)
   Widget _buildPanolList(Color secondary) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -3059,25 +4651,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = auth.getPrimaryColor();
     final role = auth.currentUser?.roleName.toLowerCase() ?? '';
-    final isPanolero = role == 'panolero' || role == 'panol';
+    final isPanolero = role == 'panolero' || role == 'panol' || role == 'superadmin' || role == 'admin';
 
     return DefaultTabController(
       length: 3,
       child: Column(
         children: [
           Container(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            color: isDark ? SchoolTheme.surfaceDark : Colors.white,
             child: TabBar(
-              labelColor: primaryColor,
-              unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-              indicatorColor: primaryColor,
+              labelColor: isDark ? SchoolTheme.electricCyan : primaryColor,
+              unselectedLabelColor: isDark ? SchoolTheme.textSecondary : Colors.black54,
+              indicatorColor: isDark ? SchoolTheme.electricCyan : primaryColor,
               tabs: const [
-                Tab(icon: Icon(Icons.construction_rounded), text: 'Inventario'),
+                Tab(icon: Icon(Icons.handyman_rounded), text: 'Inventario'),
                 Tab(icon: Icon(Icons.shopping_cart_rounded), text: 'Pedidos'),
                 Tab(icon: Icon(Icons.assignment_rounded), text: 'Préstamos'),
               ],
             ),
           ),
+          Divider(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, height: 1),
           Expanded(
             child: TabBarView(
               children: [
@@ -3099,40 +4692,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // Botones de gestión para panolero
         if (isPanolero)
           Container(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.category_rounded, size: 16),
-                    label: const Text('Categoría', style: TextStyle(fontSize: 13)),
-                    onPressed: () => _showCrearCategoriaDialog(apiUrl, token, primaryColor),
-                  ),
+                _buildPanolActionButton(
+                  icon: Icons.category_rounded,
+                  label: 'Categoría',
+                  color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                  filled: false,
+                  onTap: () => _showCrearCategoriaDialog(apiUrl, token, primaryColor),
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.label_rounded, size: 16),
-                    label: const Text('Tipo', style: TextStyle(fontSize: 13)),
-                    onPressed: () => _showCrearTipoDialog(apiUrl, token, primaryColor),
-                  ),
+                const SizedBox(width: 8),
+                _buildPanolActionButton(
+                  icon: Icons.label_rounded,
+                  label: 'Tipo',
+                  color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                  filled: false,
+                  onTap: () => _showCrearTipoDialog(apiUrl, token, primaryColor),
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Herramienta', style: TextStyle(fontSize: 13)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => _showAgregarHerramientaDialog(apiUrl, token, primaryColor),
-                  ),
+                const SizedBox(width: 8),
+                _buildPanolActionButton(
+                  icon: Icons.build_circle_rounded,
+                  label: 'Herramienta',
+                  color: isDark ? SchoolTheme.electricBlue : primaryColor,
+                  filled: true,
+                  onTap: () => _showAgregarHerramientaDialog(apiUrl, token, primaryColor),
                 ),
               ],
             ),
           ),
+        if (isPanolero) Divider(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, height: 1),
         // Lista de herramientas
         Expanded(
           child: _panolTools.isEmpty
@@ -3140,18 +4730,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.construction_rounded, size: 48, color: Colors.grey.withOpacity(0.4)),
+                      Icon(Icons.construction_rounded, size: 48, color: isDark ? Colors.white24 : Colors.grey.withOpacity(0.4)),
                       const SizedBox(height: 12),
-                      const Text('No hay herramientas en el inventario.'),
-                      if (isPanolero) ...
-                        [const SizedBox(height: 8), const Text('Usa los botones de arriba para agregar.', style: TextStyle(fontSize: 12, color: Colors.grey))],
+                      Text(
+                        'No hay herramientas en el inventario.',
+                        style: TextStyle(color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                      ),
+                      if (isPanolero) ...[
+                        const SizedBox(height: 8),
+                        Text('Usa los botones de arriba para agregar.', style: TextStyle(fontSize: 12, color: isDark ? SchoolTheme.textMuted : Colors.grey)),
+                      ],
                     ],
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
                   itemCount: _panolTools.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final tool = _panolTools[index];
                     final name = tool['name'] ?? 'Herramienta';
@@ -3161,27 +4756,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final categoryName = tool['category_name'] ?? 'Taller';
 
                     return Card(
-                      color: Theme.of(context).cardColor,
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: SchoolTheme.cardRadius,
+                        side: BorderSide(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, width: 1),
+                      ),
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: primaryColor.withOpacity(0.1),
-                          child: Icon(Icons.build_rounded, color: primaryColor),
+                          backgroundColor: isDark ? SchoolTheme.electricBlue.withOpacity(0.15) : primaryColor.withOpacity(0.1),
+                          child: Icon(Icons.handyman_rounded, color: isDark ? SchoolTheme.electricCyan : primaryColor),
                         ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('[$categoryName > $typeName]\nCód: $barcode'),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        subtitle: Text(
+                          '[$categoryName > $typeName]\nCód: $barcode',
+                          style: TextStyle(fontSize: 12, color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
                         isThreeLine: true,
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: stock > 0 ? Colors.green.withOpacity(0.15) : Colors.red.withOpacity(0.15),
+                            color: (stock > 0 ? SchoolTheme.success : SchoolTheme.danger).withOpacity(0.15),
                             borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: (stock > 0 ? SchoolTheme.success : SchoolTheme.danger).withOpacity(0.3)),
                           ),
                           child: Text(
                             'Stock: $stock',
                             style: TextStyle(
-                              color: stock > 0 ? Colors.green : Colors.red,
+                              color: stock > 0 ? SchoolTheme.success : SchoolTheme.danger,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -3564,21 +5166,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: () async {
-                      try {
-                        await ApiClient.postSchoolData(apiUrl, '/loans/$id/return', {
-                          'description_return': 'Devolución registrada en pañol'
-                        }, token);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Devolución registrada con éxito')),
-                        );
-                        _loadActiveDashboardData();
-                      } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.redAccent),
-                        );
-                      }
-                    },
+                    onPressed: () => _showReturnLoanDialog(loan, apiUrl, token),
                     child: const Text('Devolver'),
                   )
                 : Container(
@@ -3598,6 +5186,261 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // Diálogo para registrar devolución de herramientas con botones +/- y nota
+  void _showReturnLoanDialog(Map<String, dynamic> selectedLoan, String apiUrl, String token) {
+    final userId = selectedLoan['user_id'];
+    final descriptionLoan = selectedLoan['description_loan'];
+
+    // Buscar préstamos activos relacionados
+    final relatedLoans = _panolLoans.where((l) {
+      final isSameUser = l['user_id'] == userId;
+      final isActive = (l['status'] ?? 'active') == 'active';
+      final isSameOrder = descriptionLoan != null && l['description_loan'] == descriptionLoan;
+      return isActive && isSameUser && (isSameOrder || _panolLoans.length <= 5);
+    }).toList();
+
+    final Map<int, int> returnQuantities = {};
+    for (var l in relatedLoans) {
+      final int loanId = l['id'];
+      final int maxQty = l['quantity'] is int ? l['quantity'] : int.tryParse(l['quantity'].toString()) ?? 1;
+      returnQuantities[loanId] = maxQty;
+    }
+
+    final TextEditingController noteCtrl = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final auth = Provider.of<AuthProvider>(context, listen: false);
+        final primaryColor = auth.getPrimaryColor();
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.8,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                ),
+              ),
+              child: Column(
+                children: [
+                  // Header
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Devolución de Herramientas',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Docente: ${selectedLoan['user_name'] ?? 'Usuario'}',
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Lista de herramientas a devolver con botones +/-
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: relatedLoans.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, idx) {
+                        final loanItem = relatedLoans[idx];
+                        final loanId = loanItem['id'];
+                        final toolName = loanItem['tool_name'] ?? 'Herramienta';
+                        final maxQty = loanItem['quantity'] is int
+                            ? loanItem['quantity']
+                            : int.tryParse(loanItem['quantity'].toString()) ?? 1;
+                        final currentQty = returnQuantities[loanId] ?? maxQty;
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      toolName,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Cantidad prestada: $maxQty',
+                                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
+                                    onPressed: () {
+                                      if (currentQty > 0) {
+                                        setStateModal(() {
+                                          returnQuantities[loanId] = currentQty - 1;
+                                        });
+                                      }
+                                    },
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: primaryColor.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '$currentQty / $maxQty',
+                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.add_circle_outline, color: Colors.green),
+                                    onPressed: () {
+                                      if (currentQty < maxQty) {
+                                        setStateModal(() {
+                                          returnQuantities[loanId] = currentQty + 1;
+                                        });
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+
+                  // Campo de texto para nota / observaciones
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: TextField(
+                      controller: noteCtrl,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: 'Nota u observación (opcional)',
+                        hintText: 'Ej: Se devuelven en buen estado / 1 pinza sin devolver...',
+                        prefixIcon: const Icon(Icons.note_alt_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Botón para confirmar devolución
+                  SafeArea(
+                    top: false,
+                    bottom: true,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16.0,
+                        8.0,
+                        16.0,
+                        24.0 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            elevation: 3,
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(context);
+                            try {
+                              final noteText = noteCtrl.text.trim();
+                              for (var l in relatedLoans) {
+                                final loanId = l['id'];
+                                final qtyReturned = returnQuantities[loanId] ?? (l['quantity'] as int);
+                                
+                                String finalNote = noteText;
+                                if (finalNote.isEmpty) {
+                                  finalNote = 'Devolución registrada en pañol ($qtyReturned/${l['quantity']})';
+                                }
+
+                                await ApiClient.postSchoolData(
+                                  apiUrl,
+                                  '/loans/$loanId/return',
+                                  {
+                                    'quantity_returned': qtyReturned,
+                                    'description_return': finalNote,
+                                  },
+                                  token,
+                                );
+                              }
+
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Row(
+                                      children: [
+                                        Icon(Icons.check_circle, color: Colors.white),
+                                        SizedBox(width: 10),
+                                        Text('Devolución registrada con éxito', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      ],
+                                    ),
+                                    backgroundColor: Colors.green,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                              _loadActiveDashboardData();
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Error al devolver: $e'), backgroundColor: Colors.redAccent),
+                                );
+                              }
+                            }
+                          },
+                          child: const Text('Confirmar Devolución', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showPendingTasksBottomSheet() {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -3607,6 +5450,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
         return StatefulBuilder(
@@ -3614,7 +5458,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return Container(
               height: MediaQuery.of(context).size.height * 0.75,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                color: isDark ? const Color(0xFF1E2024) : Colors.white,
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(20),
                   topRight: Radius.circular(20),
@@ -3647,7 +5491,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: _alumnoTasks.isEmpty
                         ? const Center(child: Text('¡No tienes tareas pendientes!'))
                         : ListView.separated(
-                            padding: const EdgeInsets.all(16),
+                            padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
                             itemCount: _alumnoTasks.length,
                             separatorBuilder: (_, __) => const SizedBox(height: 8),
                             itemBuilder: (context, index) {
@@ -3753,6 +5597,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
         final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -3763,7 +5608,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           builder: (context, setStateModal) {
             if (localBooks.isEmpty && !isLoadingBooksLocally) {
               isLoadingBooksLocally = true;
-              ApiClient.getSchoolData(apiUrl, '/biblioteca/libros', token).then((data) {
+              ApiClient.getSchoolData(apiUrl, '/biblioteca/libros/', token).then((data) {
                 setStateModal(() {
                   localBooks = data;
                   isLoadingBooksLocally = false;
@@ -3900,43 +5745,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   // Botón enviar
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: cart.isEmpty
-                            ? null
-                            : () async {
-                                Navigator.pop(context);
-                                final authInner = Provider.of<AuthProvider>(context, listen: false);
-                                final userId = authInner.currentUser?.id;
-                                try {
-                                  for (final item in cart) {
-                                    await ApiClient.postSchoolData(
-                                      apiUrl,
-                                      '/biblioteca/prestamos',
-                                      {'libro_id': item['libro_id'], 'user_id': userId},
-                                      token,
+                  SafeArea(
+                    top: false,
+                    bottom: true,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16.0,
+                        12.0,
+                        16.0,
+                        16.0 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: cart.isEmpty
+                              ? null
+                              : () async {
+                                  Navigator.pop(context);
+                                  final authInner = Provider.of<AuthProvider>(context, listen: false);
+                                  final userId = authInner.currentUser?.id;
+                                  try {
+                                    for (final item in cart) {
+                                      await ApiClient.postSchoolData(
+                                        apiUrl,
+                                        '/biblioteca/prestamos/',
+                                        {'libro_id': item['libro_id'], 'user_id': userId},
+                                        token,
+                                      );
+                                    }
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Solicitud de préstamo enviada con éxito')),
+                                    );
+                                    _loadActiveDashboardData();
+                                  } catch (e) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Error al solicitar préstamo: $e'), backgroundColor: Colors.redAccent),
                                     );
                                   }
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Solicitud de préstamo enviada con éxito')),
-                                  );
-                                  _loadActiveDashboardData();
-                                } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Error al solicitar préstamo: $e'), backgroundColor: Colors.redAccent),
-                                  );
-                                }
-                              },
-                        child: const Text('Solicitar Préstamo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                },
+                          child: const Text('Solicitar Préstamo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        ),
                       ),
                     ),
                   ),
@@ -3957,59 +5811,112 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final token = auth.schoolToken ?? '';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Tarjeta de bienvenida
-          Card(
-            color: primaryColor,
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Campus del Alumno',
-                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          // Tarjeta de bienvenida estilo Classroom
+          Container(
+            padding: const EdgeInsets.all(18.0),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E2024),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  offset: const Offset(0, 3),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1967D2).withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Aquí verás tus materias, tareas y préstamos de biblioteca.',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13),
+                  child: const Center(
+                    child: Icon(Icons.school_rounded, color: Color(0xFF8AB4F8), size: 26),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Campus del Alumno',
+                        style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Tus materias, tareas y recursos en un solo lugar.',
+                        style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Botones de acción rápida
+          // Banner rápido de acceso a Mis Calificaciones y Boletín
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.grade_rounded, size: 18),
+              label: const Text('Ver Mis Calificaciones y Boletín Oficial', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1E293B),
+                foregroundColor: SchoolTheme.electricCyan,
+                side: BorderSide(color: SchoolTheme.electricCyan.withOpacity(0.4)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 0,
+              ),
+              onPressed: () {
+                setState(() {
+                  _activeDashboardId = 'mis_notas';
+                  _activeDashboardLabel = 'Mis Calificaciones';
+                });
+              },
+            ),
+          ),
+
+          // Botones de acción rápida estilo pill
           Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.assignment_late_rounded),
-                  label: const Text('Tareas Pendientes'),
+                  icon: const Icon(Icons.assignment_late_rounded, size: 18),
+                  label: const Text('Tareas Pendientes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: auth.getSecondaryColor(),
-                    foregroundColor: Colors.black87,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: const Color(0xFF26292E),
+                    foregroundColor: const Color(0xFFF9AB00),
+                    side: const BorderSide(color: Colors.white12),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    elevation: 0,
                   ),
                   onPressed: () => _showPendingTasksBottomSheet(),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.library_books_rounded),
-                  label: const Text('Pedir Libro'),
+                  icon: const Icon(Icons.library_books_rounded, size: 18),
+                  label: const Text('Pedir Libro', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor.withOpacity(0.1),
-                    foregroundColor: primaryColor,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: const Color(0xFF1967D2),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    elevation: 0,
                   ),
                   onPressed: () => _showRequestBookDialog(apiUrl, token),
                 ),
@@ -4048,30 +5955,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             )
           else
             ..._alumnoSubjects.map((subject) {
-              final name = subject['nombre'] ?? 'Materia';
-              final desc = subject['descripcion'] ?? 'Materia Escolar';
-              return Card(
-                color: Theme.of(context).cardColor,
-                elevation: 1,
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: primaryColor.withOpacity(0.1),
-                    child: Icon(Icons.menu_book_rounded, color: primaryColor),
-                  ),
-                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(desc),
-                  trailing: Icon(Icons.chevron_right_rounded, color: primaryColor),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => MateriaDetailScreen(subject: subject, isTeacher: false),
-                      ),
-                    ).then((_) => _loadActiveDashboardData());
-                  },
-                ),
+              return ClassroomSubjectCard(
+                subject: subject,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => MateriaDetailScreen(subject: subject, isTeacher: false),
+                    ),
+                  ).then((_) => _loadActiveDashboardData());
+                },
               );
             }),
           const SizedBox(height: 24),
@@ -4154,16 +6047,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return c['preceptor_principal_id'] == userId;
     }).toList();
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Column(
       children: [
+        FutureBuilder<int>(
+          future: SharedPreferences.getInstance().then((p) => (p.getStringList('pending_attendance_queue') ?? []).length),
+          builder: (context, snapshot) {
+            final count = snapshot.data ?? 0;
+            if (count == 0) return const SizedBox.shrink();
+            return Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: SchoolTheme.warning.withOpacity(0.15),
+                border: Border.all(color: SchoolTheme.warning.withOpacity(0.5)),
+                borderRadius: SchoolTheme.cardRadius,
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.wifi_off_rounded, color: SchoolTheme.warning),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Hay $count asistencia(s) tomadas offline pendientes de sincronizar.',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: SchoolTheme.warning),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.sync_rounded),
+                    onPressed: () => _syncPendingAttendance(),
+                    tooltip: 'Sincronizar Ahora',
+                    color: SchoolTheme.warning,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Mostrar todos los cursos (cobertura)',
-                style: TextStyle(fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                ),
               ),
               Switch(
                 value: _showAllCoursesCoverage,
@@ -4172,25 +6104,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _showAllCoursesCoverage = val;
                   });
                 },
-                activeColor: primary,
+                activeColor: isDark ? SchoolTheme.electricBlue : primary,
               ),
             ],
           ),
         ),
         Expanded(
           child: filteredCourses.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24.0),
+                    padding: const EdgeInsets.all(24.0),
                     child: Text(
                       'No tienes cursos asignados. Activa "Mostrar todos" para ver la lista completa.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
+                      style: TextStyle(color: isDark ? SchoolTheme.textSecondary : Colors.grey),
                     ),
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
                   itemCount: filteredCourses.length,
                   itemBuilder: (context, index) {
                     final course = filteredCourses[index];
@@ -4199,19 +6131,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final studentsInCourse = _preceptorStudents.where((s) => s['course_id'] == courseId).toList();
                     
                     return Card(
-                      elevation: 2,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+                      elevation: 0,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: SchoolTheme.cardRadius,
+                        side: BorderSide(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, width: 1),
+                      ),
                       child: ExpansionTile(
-                        title: Text(courseName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                        subtitle: Text('Turno: ${course['turno'] ?? ''} - ${studentsInCourse.length} alumnos'),
+                        title: Text(courseName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                        subtitle: Text(
+                          'Turno: ${course['turno'] ?? ''} • ${studentsInCourse.length} alumnos',
+                          style: TextStyle(fontSize: 12, color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
                         leading: CircleAvatar(
-                          backgroundColor: primary.withOpacity(0.1),
-                          child: Icon(Icons.class_, color: primary),
+                          backgroundColor: isDark ? SchoolTheme.electricBlue.withOpacity(0.15) : primary.withOpacity(0.1),
+                          child: Icon(Icons.assignment_ind_rounded, color: isDark ? SchoolTheme.electricCyan : primary),
                         ),
                         children: [
                           Padding(
-                            padding: const EdgeInsets.all(12.0),
+                            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
                             child: Wrap(
                               spacing: 8,
                               runSpacing: 8,
@@ -4219,46 +6158,74 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               children: [
                                 ElevatedButton.icon(
                                   onPressed: () => _showTakeAttendanceModal(courseId, courseName, primary),
-                                  icon: const Icon(Icons.how_to_reg, size: 16),
-                                  label: const Text('Asistencia', style: TextStyle(fontSize: 12)),
-                                  style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white),
+                                  icon: const Icon(Icons.how_to_reg_rounded, size: 16),
+                                  label: const Text('Asistencia', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isDark ? SchoolTheme.electricBlue : primary,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                                    elevation: 2,
+                                  ),
                                 ),
                                 ElevatedButton.icon(
                                   onPressed: () => _showLoadGradesModal(courseId, courseName, primary),
-                                  icon: const Icon(Icons.grade, size: 16),
-                                  label: const Text('Notas', style: TextStyle(fontSize: 12)),
-                                  style: ElevatedButton.styleFrom(backgroundColor: secondary, foregroundColor: Colors.white),
+                                  icon: const Icon(Icons.grade_rounded, size: 16),
+                                  label: const Text('Notas', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isDark ? SchoolTheme.royalBlue : secondary,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                                    elevation: 2,
+                                  ),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () => _showCourseCalendarModal(courseName, primary),
-                                  icon: const Icon(Icons.calendar_month, size: 16),
-                                  label: const Text('Calendario', style: TextStyle(fontSize: 12)),
+                                  icon: const Icon(Icons.calendar_month_rounded, size: 16),
+                                  label: const Text('Calendario', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: isDark ? SchoolTheme.electricCyan : primary,
+                                    side: BorderSide(color: isDark ? SchoolTheme.electricBlue.withOpacity(0.5) : Colors.black26),
+                                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                                  ),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () => _showManageStudentsModal(courseName, primary),
-                                  icon: const Icon(Icons.group_add, size: 16),
-                                  label: const Text('Alumnos', style: TextStyle(fontSize: 12)),
+                                  icon: const Icon(Icons.group_rounded, size: 16),
+                                  label: const Text('Alumnos', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: isDark ? SchoolTheme.electricCyan : primary,
+                                    side: BorderSide(color: isDark ? SchoolTheme.electricBlue.withOpacity(0.5) : Colors.black26),
+                                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                                  ),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () => _showWorkshopGroupsModal(courseName, primary),
                                   icon: const Icon(Icons.handyman_rounded, size: 16),
-                                  label: const Text('Taller', style: TextStyle(fontSize: 12)),
+                                  label: const Text('Taller', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: isDark ? SchoolTheme.electricCyan : primary,
+                                    side: BorderSide(color: isDark ? SchoolTheme.electricBlue.withOpacity(0.5) : Colors.black26),
+                                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const Divider(),
+                          Divider(color: isDark ? SchoolTheme.borderSubtle : Colors.black12, height: 1),
                           ...studentsInCourse.map((student) {
-                            final bool hasAlert = student['consecutive_absences'] >= 6;
+                            final bool hasAlert = (student['consecutive_absences'] ?? 0) >= 6;
                             return ListTile(
-                              title: Text(student['name']),
-                              subtitle: Text('Faltas totales: ${student['absences']} | Consecutivas: ${student['consecutive_absences']}'),
+                              title: Text(student['name'] ?? 'Alumno', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+                              subtitle: Text(
+                                'Faltas totales: ${student['absences'] ?? 0} • Consecutivas: ${student['consecutive_absences'] ?? 0}',
+                                style: TextStyle(fontSize: 12, color: isDark ? SchoolTheme.textSecondary : Colors.black54),
+                              ),
                               trailing: hasAlert
                                   ? Tooltip(
                                       message: '¡Alerta! 6 o más inasistencias consecutivas.',
-                                      child: Icon(Icons.warning, color: Colors.red[700], size: 28),
+                                      child: const Icon(Icons.warning_amber_rounded, color: SchoolTheme.danger, size: 24),
                                     )
-                                  : const Icon(Icons.check_circle_outline, color: Colors.green),
+                                  : const Icon(Icons.check_circle_rounded, color: SchoolTheme.success, size: 20),
                             );
                           }).toList(),
                         ],
@@ -4282,6 +6249,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return StatefulBuilder(
@@ -4326,8 +6294,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             itemCount: studentsInThisCourse.length,
                             itemBuilder: (context, idx) {
                               final student = studentsInThisCourse[idx];
+                              final stName = (student['name'] != null && student['name'].toString().isNotEmpty)
+                                  ? student['name']
+                                  : '${student['nombre'] ?? ''} ${student['apellido'] ?? ''}'.trim();
+                              final displayName = stName.isNotEmpty ? stName : 'Alumno';
+                              final stDni = student['dni']?.toString() ?? '';
                               return ListTile(
-                                title: Text(student['name']),
+                                title: Text(displayName),
+                                subtitle: stDni.isNotEmpty ? Text('DNI: $stDni') : null,
                                 trailing: IconButton(
                                   icon: const Icon(Icons.remove_circle, color: Colors.red),
                                   onPressed: () async {
@@ -4439,6 +6413,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return StatefulBuilder(
@@ -4526,6 +6501,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return StatefulBuilder(
@@ -4804,6 +6780,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return StatefulBuilder(
@@ -4865,11 +6842,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white),
+                    SafeArea(
+                      top: false,
+                      bottom: true,
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white),
                         onPressed: () async {
                           final auth = Provider.of<AuthProvider>(context, listen: false);
                           final apiUrl = auth.currentSchool!.apiUrl!;
@@ -4885,28 +6865,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             });
                           });
                           
+                          final payload = {
+                            'fecha': todayStr,
+                            'turno': selectedShift,
+                            'items': items
+                          };
+
                           try {
                             await ApiClient.postSchoolData(
                               apiUrl,
                               '/asistencias/lote',
-                              {
-                                'fecha': todayStr,
-                                'turno': selectedShift,
-                                'items': items
-                              },
+                              payload,
                               token
                             );
-                            Navigator.pop(context);
-                            _loadActiveDashboardData();
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Asistencia del turno $selectedShift guardada con éxito.')));
+                            if (mounted) {
+                              Navigator.pop(context);
+                              _loadActiveDashboardData();
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Asistencia del turno $selectedShift guardada con éxito.')));
+                            }
                           } catch (e) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error al guardar asistencia: $e'), backgroundColor: Colors.redAccent));
+                            await _saveOfflineAttendance(payload, courseName);
+                            if (mounted) {
+                              Navigator.pop(context);
+                              _loadActiveDashboardData();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('📱 Guardado OFFLINE. La asistencia de $courseName se sincronizará automáticamente al conectar a internet.'),
+                                  backgroundColor: Colors.amber.shade900,
+                                  duration: const Duration(seconds: 5),
+                                  behavior: SnackBarBehavior.floating,
+                                )
+                              );
+                            }
                           }
                         },
                         child: const Text('Guardar Asistencia'),
                       ),
                     ),
-                  ],
+                  ),
+                ],
                 ),
               ),
             );
@@ -4917,70 +6914,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showLoadGradesModal(int courseId, String courseName, Color primary) {
-    String selectedPeriod = '1er Trimestre';
-    String selectedSubject = 'Matemática';
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final apiUrl = auth.currentSchool?.apiUrl ?? '';
+    final token = auth.schoolToken ?? '';
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return FractionallySizedBox(
-              heightFactor: 0.8,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    Text('Cargar Notas - $courseName', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            decoration: const InputDecoration(labelText: 'Período', border: OutlineInputBorder()),
-                            value: selectedPeriod,
-                            items: ['1er Trimestre', '2do Trimestre', '3er Trimestre', 'Taller'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                            onChanged: (v) => setModalState(() => selectedPeriod = v!),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            decoration: const InputDecoration(labelText: 'Materia', border: OutlineInputBorder()),
-                            value: selectedSubject,
-                            items: ['Matemática', 'Prácticas del Lenguaje', 'Taller 1'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                            onChanged: (v) => setModalState(() => selectedSubject = v!),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Center(
-                        child: Text('Seleccione un periodo y materia para cargar notas de los alumnos.', style: TextStyle(color: Colors.grey.shade600)),
-                      ),
-                    ),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Notas guardadas.')));
-                        },
-                        child: const Text('Guardar Notas'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-        );
-      }
+    PreceptorBoletinesModal.show(
+      context,
+      courseId: courseId,
+      courseName: courseName,
+      apiUrl: apiUrl,
+      token: token,
     );
   }
 
@@ -4991,123 +6934,729 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final secondaryColor = auth.getSecondaryColor();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Banner de bienvenida
-          Card(
-            color: auth.getPrimaryColor(),
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Gestión Docente',
-                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          // Banner de bienvenida estilo Classroom
+          Container(
+            padding: const EdgeInsets.all(18.0),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E2024),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  offset: const Offset(0, 3),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1967D2).withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Controla tus cursos, tareas y recursos desde la app.',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13),
+                  child: const Center(
+                    child: Icon(Icons.co_present_rounded, color: Color(0xFF8AB4F8), size: 26),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Gestión Docente',
+                        style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Controla tus cursos, tareas y recursos desde la app.',
+                        style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Botones de acción rápida
+          // Botones de acción rápida estilo pill
           Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.add_task_rounded),
-                  label: const Text('Nueva Tarea'),
+                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  label: const Text('Nueva Tarea', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: auth.getPrimaryColor().withOpacity(0.1),
-                    foregroundColor: auth.getPrimaryColor(),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    backgroundColor: const Color(0xFF1967D2),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    elevation: 0,
                   ),
                   onPressed: () => _showCreateTaskDialog(apiUrl, token),
                 ),
               ),
-              if (_currentTeacherProfile?['tipo'] == 'taller') ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.handyman_rounded),
-                    label: const Text('Pedir Pañol'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: secondaryColor.withOpacity(0.15),
-                      foregroundColor: secondaryColor,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    onPressed: () => _showRequestToolDialog(apiUrl, token),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.handyman_rounded, size: 18),
+                  label: const Text('Pedir Pañol', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF26292E),
+                    foregroundColor: const Color(0xFF8AB4F8),
+                    side: const BorderSide(color: Colors.white12),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    elevation: 0,
                   ),
+                  onPressed: () => _showRequestToolDialog(apiUrl, token),
                 ),
-              ],
+              ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
-          // Sección de Materias Activas
-          const Text(
-            'Mis Materias Asignadas',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          // 1. Sección de Herramientas en tu poder / Pendientes de Devolución ("Lo que debe")
+          _buildTeacherOwedToolsSection(),
+
+          // 2. Sección de Pedidos de Pañol de Hoy y botón de historial
+          _buildTeacherTodayOrdersSection(secondaryColor),
+          const SizedBox(height: 20),
+
+          // 3. Sección de Materias Asignadas en Carpetas por Curso
+          _buildTeacherCoursesAndSubjectsSection(auth),
+        ],
+      ),
+    );
+  }
+
+  // --- MÉTODOS DE APOYO PARA PANEL DE PROFESOR ---
+
+  bool _isOrderFromToday(dynamic order) {
+    if (order is! Map) return false;
+    final createdStr = order['created_at'];
+    if (createdStr != null && createdStr.toString().isNotEmpty) {
+      try {
+        final dt = DateTime.parse(createdStr.toString()).toLocal();
+        final now = DateTime.now();
+        return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+      } catch (_) {}
+    }
+    final status = (order['status'] ?? '').toString().toLowerCase();
+    return status == 'pendiente' || status == 'preparado' || status == 'listo';
+  }
+
+  String _formatOrderDate(dynamic dateVal) {
+    if (dateVal == null) return '';
+    try {
+      final dt = DateTime.parse(dateVal.toString()).toLocal();
+      final months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+      final hour = dt.hour.toString().padLeft(2, '0');
+      final min = dt.minute.toString().padLeft(2, '0');
+      return '${dt.day} ${months[dt.month - 1]}, $hour:$min';
+    } catch (_) {
+      return dateVal.toString();
+    }
+  }
+
+  // 1. Herramientas en poder del docente (Lo que debe)
+  Widget _buildTeacherOwedToolsSection() {
+    final deliveredOrders = _panolOrders.where((o) => (o['status'] ?? '').toString().toLowerCase() == 'entregado').toList();
+    final hasActiveLoans = _teacherActiveLoans.isNotEmpty;
+    final hasDeliveredOrders = deliveredOrders.isNotEmpty;
+
+    if (!hasActiveLoans && !hasDeliveredOrders) return const SizedBox.shrink();
+
+    final totalOwed = _teacherActiveLoans.length + deliveredOrders.length;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A1C0E),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.amber.shade700.withValues(alpha: 0.6)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.amber.withValues(alpha: 0.1),
+            offset: const Offset(0, 3),
+            blurRadius: 10,
           ),
-          const SizedBox(height: 10),
-          if (_fetchedData.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade800.withValues(alpha: 0.25),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.assignment_late_rounded, color: Colors.amberAccent, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.menu_book_rounded, size: 48, color: auth.getPrimaryColor().withOpacity(0.5)),
-                    const SizedBox(height: 12),
                     const Text(
-                      'No tienes materias asignadas',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      'Herramientas en tu poder',
+                      style: TextStyle(color: Colors.amberAccent, fontSize: 15, fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'No se encontraron asignaciones académicas vigentes para tu usuario.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    Text(
+                      'Pendientes de devolución al Pañol',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
                     ),
                   ],
                 ),
               ),
-            )
-          else
-            ..._fetchedData.map((subject) {
-              final name = subject['nombre'] ?? 'Materia';
-              final desc = subject['descripcion'] ?? 'Materia Escolar';
-              return Card(
-                color: Theme.of(context).cardColor,
-                elevation: 1,
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: auth.getPrimaryColor().withOpacity(0.1),
-                    child: Icon(Icons.menu_book_rounded, color: auth.getPrimaryColor()),
-                  ),
-                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(desc),
-                  trailing: Icon(Icons.chevron_right_rounded, color: auth.getPrimaryColor()),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => MateriaDetailScreen(subject: subject, isTeacher: true),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade900.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.shade600.withValues(alpha: 0.6)),
+                ),
+                child: Text(
+                  '$totalOwed por devolver',
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 11.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(color: Colors.white12, height: 1),
+          const SizedBox(height: 10),
+
+          // Loans activos
+          if (hasActiveLoans)
+            ..._teacherActiveLoans.map((loan) {
+              final toolName = loan['tool_name'] ?? 'Herramienta';
+              final qty = loan['quantity'] ?? 1;
+              final time = loan['borrowed_at'] ?? '';
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4.0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.handyman_rounded, size: 16, color: Colors.amberAccent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '$toolName x$qty',
+                        style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
                       ),
-                    ).then((_) => _loadActiveDashboardData());
-                  },                ),
+                    ),
+                    if (time.isNotEmpty)
+                      Text(
+                        time,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11.5),
+                      ),
+                  ],
+                ),
               );
             }),
 
+          // Pedidos entregados sin devolver
+          if (hasDeliveredOrders)
+            ...deliveredOrders.map((order) {
+              final items = (order['items'] as List<dynamic>?) ?? [];
+              final orderId = order['id'];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: items.map<Widget>((item) {
+                  final toolName = item['tool_name'] ?? 'Herramienta';
+                  final qty = item['quantity'] ?? 1;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4.0),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.handyman_rounded, size: 16, color: Colors.amberAccent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '$toolName x$qty (Pedido #$orderId)',
+                            style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              );
+            }),
+
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 14, color: Colors.white54),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Recuerda devolver las herramientas al pañol al finalizar tus actividades.',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5, fontStyle: FontStyle.italic),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 2. Pedidos de este día y botón para días anteriores
+  Widget _buildTeacherTodayOrdersSection(Color secondaryColor) {
+    final todayOrders = _panolOrders.where(_isOrderFromToday).toList();
+    final pastOrders = _panolOrders.where((o) => !_isOrderFromToday(o)).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Pedidos de Hoy',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            if (todayOrders.isNotEmpty)
+              Text(
+                '${todayOrders.length} pedido(s)',
+                style: TextStyle(color: secondaryColor, fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        if (todayOrders.isEmpty)
+          Card(
+            color: Theme.of(context).cardColor,
+            margin: const EdgeInsets.only(bottom: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'No tienes pedidos de herramientas realizados hoy.',
+                      style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.7)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...todayOrders.map((order) => _buildPanolOrderCard(order)),
+
+        // Botón a más detalles / días anteriores si existen pedidos
+        if (pastOrders.isNotEmpty || _panolOrders.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.history_rounded, size: 17, color: Color(0xFF8AB4F8)),
+              label: Text(
+                pastOrders.isNotEmpty
+                    ? 'Ver pedidos de días anteriores (${pastOrders.length})'
+                    : 'Ver historial completo',
+                style: const TextStyle(color: Color(0xFF8AB4F8), fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              onPressed: () => _showPastOrdersSheet(pastOrders.isNotEmpty ? pastOrders : _panolOrders),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Tarjeta de pedido individual
+  Widget _buildPanolOrderCard(dynamic order) {
+    final status = (order['status'] ?? 'pendiente').toString().toLowerCase();
+    final items = (order['items'] as List<dynamic>?) ?? [];
+    final dateStr = _formatOrderDate(order['created_at']);
+
+    Color badgeBg = Colors.amber.withValues(alpha: 0.15);
+    Color badgeFg = Colors.amber.shade800;
+    String statusText = 'Pendiente';
+
+    if (status == 'preparado' || status == 'listo') {
+      badgeBg = Colors.blue.withValues(alpha: 0.15);
+      badgeFg = const Color(0xFF8AB4F8);
+      statusText = 'Listo para Retirar';
+    } else if (status == 'entregado') {
+      badgeBg = Colors.orange.withValues(alpha: 0.15);
+      badgeFg = Colors.orangeAccent;
+      statusText = 'Entregado (En uso)';
+    } else if (status == 'devuelto') {
+      badgeBg = Colors.green.withValues(alpha: 0.15);
+      badgeFg = Colors.greenAccent;
+      statusText = 'Devuelto';
+    } else if (status == 'cancelado') {
+      badgeBg = Colors.red.withValues(alpha: 0.15);
+      badgeFg = Colors.redAccent;
+      statusText = 'Cancelado';
+    }
+
+    return Card(
+      color: const Color(0xFF1E2024),
+      elevation: 2,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Colors.white12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Pedido #${order['id']}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                    ),
+                    if (dateStr.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '• $dateStr',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(color: badgeFg, fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Divider(color: Colors.white12, height: 1),
+            const SizedBox(height: 8),
+            ...items.map((item) {
+              final toolName = item['tool_name'] ?? 'Herramienta';
+              final qty = item['quantity'] ?? 1;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2.0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.build_circle_outlined, size: 16, color: Color(0xFF8AB4F8)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('$toolName x$qty', style: const TextStyle(fontSize: 13, color: Colors.white)),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Hoja inferior para pedidos de días anteriores / historial completo
+  void _showPastOrdersSheet(List<dynamic> pastOrders) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFF1E2024),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.75,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (context, scrollCtrl) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.of(context).padding.bottom),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade600,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Historial de Pedidos al Pañol',
+                        style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        '${pastOrders.length} pedido(s)',
+                        style: const TextStyle(color: Color(0xFF8AB4F8), fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(color: Colors.white12, height: 1),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: pastOrders.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'No se encontraron pedidos de días anteriores.',
+                              style: TextStyle(color: Colors.white54),
+                            ),
+                          )
+                        : ListView.separated(
+                            controller: scrollCtrl,
+                            itemCount: pastOrders.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            itemBuilder: (context, idx) {
+                              return _buildPanolOrderCard(pastOrders[idx]);
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // 3. Materias Asignadas Agrupadas en Carpetas por Curso (Solo panel profesor)
+  Widget _buildTeacherCoursesAndSubjectsSection(AuthProvider auth) {
+    if (_fetchedData.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            children: [
+              Icon(Icons.menu_book_rounded, size: 48, color: auth.getPrimaryColor().withValues(alpha: 0.5)),
+              const SizedBox(height: 12),
+              const Text(
+                'No tienes materias asignadas',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'No se encontraron asignaciones académicas vigentes para tu usuario.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Agrupar materias por curso
+    final Map<String, List<dynamic>> subjectsByCourse = {};
+    for (var subject in _fetchedData) {
+      if (subject is! Map) continue;
+      final rawCourse = subject['curso'] ?? subject['curso_nombre'] ?? subject['division'];
+      final courseName = (rawCourse != null && rawCourse.toString().trim().isNotEmpty)
+          ? rawCourse.toString().trim()
+          : 'Materias Generales';
+      subjectsByCourse.putIfAbsent(courseName, () => []).add(subject);
+    }
+
+    final sortedCourses = subjectsByCourse.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Mis Cursos y Materias',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              '${sortedCourses.length} curso(s) • ${_fetchedData.length} materia(s)',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12.5),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        ...sortedCourses.map((courseName) {
+          final subjects = subjectsByCourse[courseName] ?? [];
+          return _buildTeacherCourseFolder(courseName, subjects);
+        }),
+      ],
+    );
+  }
+
+  // Carpeta de Curso para el panel de profesor
+  Widget _buildTeacherCourseFolder(String courseName, List<dynamic> subjects) {
+    final isExpanded = _expandedCourses[courseName] ?? true;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E2024),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Encabezado de la Carpeta (Tappable)
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: isExpanded
+                  ? const BorderRadius.vertical(top: Radius.circular(16))
+                  : BorderRadius.circular(16),
+              onTap: () {
+                setState(() {
+                  _expandedCourses[courseName] = !isExpanded;
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+                child: Row(
+                  children: [
+                    // Icono de carpeta estilizado
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        isExpanded ? Icons.folder_open_rounded : Icons.folder_rounded,
+                        color: const Color(0xFFF59E0B),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            courseName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${subjects.length} ${subjects.length == 1 ? 'materia asignada' : 'materias asignadas'}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      color: Colors.white70,
+                      size: 24,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Contenido de la carpeta (Materias del curso)
+          if (isExpanded) ...[
+            const Divider(color: Colors.white12, height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
+              child: Column(
+                children: subjects.map((subject) {
+                  final sId = subject['id'] is int ? subject['id'] as int : int.tryParse(subject['id']?.toString() ?? '1') ?? 1;
+                  final sNom = (subject['nombre'] ?? 'Materia').toString();
+
+                  return Column(
+                    children: [
+                      ClassroomSubjectCard(
+                        subject: subject,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => MateriaDetailScreen(subject: subject, isTeacher: true),
+                            ),
+                          ).then((_) => _loadActiveDashboardData());
+                        },
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12, top: 2),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.grading_rounded, size: 16),
+                            label: const Text('Cargar Pruebas y Notas con Fecha', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: SchoolTheme.electricCyan,
+                              side: BorderSide(color: SchoolTheme.electricBlue.withOpacity(0.5)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                            onPressed: () {
+                              final auth = Provider.of<AuthProvider>(context, listen: false);
+                              ProfesorEvaluacionesModal.show(
+                                context,
+                                materiaId: sId,
+                                materiaNombre: sNom,
+                                curso: courseName,
+                                apiUrl: auth.currentSchool?.apiUrl ?? '',
+                                token: auth.schoolToken ?? '',
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -5126,11 +7675,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         children: [
           Container(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            decoration: BoxDecoration(
+              color: isDark ? SchoolTheme.surfaceElevated : Colors.white,
+              border: Border(
+                bottom: BorderSide(
+                  color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade200,
+                  width: 1,
+                ),
+              ),
+            ),
             child: TabBar(
-              labelColor: primaryColor,
-              unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-              indicatorColor: primaryColor,
+              labelColor: isDark ? SchoolTheme.electricCyan : primaryColor,
+              unselectedLabelColor: isDark ? SchoolTheme.textSecondary : Colors.black54,
+              indicatorColor: isDark ? SchoolTheme.electricCyan : primaryColor,
+              indicatorWeight: 3,
+              labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               tabs: const [
                 Tab(icon: Icon(Icons.menu_book_rounded), text: 'Catálogo'),
                 Tab(icon: Icon(Icons.swap_horiz_rounded), text: 'Préstamos'),
@@ -5141,7 +7700,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: TabBarView(
               children: [
                 _buildBibliotecaCatalogoTab(primaryColor, secondary, apiUrl, token, isDark),
-                _buildBibliotecaPrestamosTab(primaryColor, secondary, apiUrl, token),
+                _buildBibliotecaPrestamosTab(primaryColor, secondary, apiUrl, token, isDark),
               ],
             ),
           ),
@@ -5155,23 +7714,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         // Botones de gestión
         Container(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark ? SchoolTheme.surfaceDark : Colors.white,
+            border: Border(
+              bottom: BorderSide(
+                color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade200,
+                width: 1,
+              ),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Nuevo Libro', style: TextStyle(fontSize: 13)),
-                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Nuevo Libro', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    elevation: 0,
+                  ),
                   onPressed: () => _showCrearLibroDialog(apiUrl, token, primaryColor),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  icon: const Icon(Icons.library_add_rounded, size: 16),
-                  label: const Text('Agregar Copias', style: TextStyle(fontSize: 13)),
+                  icon: const Icon(Icons.library_add_rounded, size: 18),
+                  label: const Text('Agregar Copias', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: isDark ? SchoolTheme.electricCyan : primaryColor,
+                    side: BorderSide(color: isDark ? SchoolTheme.electricBlue.withOpacity(0.5) : primaryColor),
+                    shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
                   onPressed: () => _showAgregarCopiasDialog(apiUrl, token, primaryColor),
                 ),
               ),
@@ -5185,18 +7764,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.local_library_rounded, size: 48, color: Colors.grey.withOpacity(0.4)),
+                      Icon(
+                        Icons.local_library_rounded,
+                        size: 48,
+                        color: isDark ? Colors.white24 : Colors.grey.withOpacity(0.4),
+                      ),
                       const SizedBox(height: 12),
-                      const Text('No hay libros en el catálogo.'),
-                      const SizedBox(height: 8),
-                      const Text('Usa "Nuevo Libro" para agregar.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      Text(
+                        'No hay libros en el catálogo.',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Usa "Nuevo Libro" para agregar ejemplares.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? SchoolTheme.textMuted : Colors.grey,
+                        ),
+                      ),
                     ],
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 14,
+                    bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
+                  ),
                   itemCount: _bibliotecaBooks.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final book = _bibliotecaBooks[index];
                     final titulo = book['titulo'] ?? 'Libro';
@@ -5205,40 +7805,85 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final total = book['copias_totales'] ?? 0;
                     final disponibles = book['copias_disponibles'] ?? 0;
 
-                    return Card(
-                      color: Theme.of(context).cardColor,
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: primaryColor.withOpacity(0.1),
-                          child: Icon(Icons.book_rounded, color: primaryColor),
-                        ),
-                        title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${autor}${editorial.isNotEmpty ? " · $editorial" : ""}'),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: disponibles > 0 ? Colors.green.withOpacity(0.15) : Colors.red.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Disp: $disponibles',
-                                style: TextStyle(
-                                  color: disponibles > 0 ? Colors.green : Colors.red,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                    return Container(
+                      decoration: SchoolTheme.cardDecoration(isDark: isDark),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: SchoolTheme.electricBlue.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: SchoolTheme.electricBlue.withOpacity(0.3)),
+                            ),
+                            child: const Center(
+                              child: Icon(Icons.book_rounded, color: SchoolTheme.electricCyan, size: 22),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  titulo,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${autor}${editorial.isNotEmpty ? " • $editorial" : ""}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: disponibles > 0
+                                      ? SchoolTheme.success.withOpacity(0.15)
+                                      : SchoolTheme.danger.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: disponibles > 0
+                                        ? SchoolTheme.success.withOpacity(0.4)
+                                        : SchoolTheme.danger.withOpacity(0.4),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Disp: $disponibles',
+                                  style: TextStyle(
+                                    color: disponibles > 0 ? SchoolTheme.success : SchoolTheme.danger,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text('Total: $total', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                          ],
-                        ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Total: $total',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark ? SchoolTheme.textMuted : Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -5248,23 +7893,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildBibliotecaPrestamosTab(Color primaryColor, Color secondaryColor, String apiUrl, String token) {
+  Widget _buildBibliotecaPrestamosTab(Color primaryColor, Color secondaryColor, String apiUrl, String token, bool isDark) {
     if (_bibliotecaLoans.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.swap_horiz_rounded, size: 48, color: Colors.grey.withOpacity(0.4)),
+            Icon(
+              Icons.swap_horiz_rounded,
+              size: 48,
+              color: isDark ? Colors.white24 : Colors.grey.withOpacity(0.4),
+            ),
             const SizedBox(height: 12),
-            const Text('No hay préstamos registrados.'),
+            Text(
+              'No hay préstamos registrados.',
+              style: TextStyle(
+                fontSize: 15,
+                color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+              ),
+            ),
           ],
         ),
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 14,
+        bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
+      ),
       itemCount: _bibliotecaLoans.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final loan = _bibliotecaLoans[index];
         final id = loan['id'];
@@ -5273,41 +7933,86 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final devuelto = loan['devuelto'] == true;
         final fechaPrestamo = loan['fecha_prestamo'] ?? '-';
 
-        return Card(
-          color: Theme.of(context).cardColor,
-          elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: ListTile(
-            leading: Icon(
-              devuelto ? Icons.check_circle_outline_rounded : Icons.pending_actions_rounded,
-              color: devuelto ? Colors.green : secondaryColor,
-            ),
-            title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('Alumno: $userName\nFecha: $fechaPrestamo'),
-            isThreeLine: true,
-            trailing: devuelto
-                ? Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.green.withOpacity(0.15), borderRadius: BorderRadius.circular(8)),
-                    child: const Text('Devuelto', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 10)),
-                  )
-                : ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+        return Container(
+          decoration: SchoolTheme.cardDecoration(isDark: isDark),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: devuelto ? SchoolTheme.success.withOpacity(0.15) : SchoolTheme.warning.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  devuelto ? Icons.check_circle_outline_rounded : Icons.pending_actions_rounded,
+                  color: devuelto ? SchoolTheme.success : SchoolTheme.warning,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                      ),
                     ),
-                    onPressed: () async {
-                      try {
-                        await ApiClient.postSchoolData(apiUrl, '/biblioteca/prestamos/$id/devolver', {}, token);
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Devolución registrada con éxito')));
-                        _loadActiveDashboardData();
-                      } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.redAccent));
-                      }
-                    },
-                    child: const Text('Devolver'),
-                  ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Alumno: $userName  •  Fecha: $fechaPrestamo',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              devuelto
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: SchoolTheme.success.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: SchoolTheme.success.withOpacity(0.4)),
+                      ),
+                      child: const Text(
+                        'Devuelto',
+                        style: TextStyle(
+                          color: SchoolTheme.success,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    )
+                  : ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SchoolTheme.warning,
+                        foregroundColor: Colors.black87,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                        elevation: 0,
+                      ),
+                      onPressed: () async {
+                        try {
+                          await ApiClient.postSchoolData(apiUrl, '/biblioteca/prestamos/$id/devolver', {}, token);
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Devolución registrada con éxito')));
+                          _loadActiveDashboardData();
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.redAccent));
+                        }
+                      },
+                      child: const Text('Devolver', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+            ],
           ),
         );
       },
@@ -5375,7 +8080,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
               try {
-                await ApiClient.postSchoolData(apiUrl, '/biblioteca/libros', {
+                await ApiClient.postSchoolData(apiUrl, '/biblioteca/libros/', {
                   'titulo': tituloCtrl.text.trim(),
                   'autor': autorCtrl.text.trim(),
                   'editorial': editorialCtrl.text.trim().isEmpty ? null : editorialCtrl.text.trim(),
@@ -5475,15 +8180,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     
     // Map system roles dynamically from _adminRoles or fallback to static list
     final systemRoles = _adminRoles.isNotEmpty
-        ? _adminRoles.map((role) {
+        ? _adminRoles.where((role) {
+            final roleId = role['id'] as int?;
+            final roleName = (role['name'] as String? ?? '').toLowerCase();
+            return roleId != 5 && roleName != 'alumno';
+          }).map((role) {
             final roleId = role['id'] as int;
             final roleName = role['name'] as String? ?? '';
             String label = roleName;
             switch (roleName.toLowerCase()) {
               case 'superadmin': label = 'Super Admin'; break;
               case 'admin': label = 'Administrador'; break;
+              case 'secretaria':
+              case 'secretario': label = 'Secretaría'; break;
+              case 'preceptor': label = 'Preceptor'; break;
               case 'profesor': label = 'Docente / Profesor'; break;
-              case 'alumno': label = 'Alumno'; break;
               case 'bibliotecario': label = 'Bibliotecario'; break;
               case 'oficina_alumnos': label = 'Oficina de Alumnos'; break;
               case 'panol': label = 'Pañolero'; break;
@@ -5493,22 +8204,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : [
             {'id': 1, 'label': 'Super Admin'},
             {'id': 2, 'label': 'Administrador'},
-            {'id': 3, 'label': 'Docente / Profesor'},
-            {'id': 4, 'label': 'Alumno'},
-            {'id': 5, 'label': 'Bibliotecario'},
+            {'id': 9, 'label': 'Secretaría'},
+            {'id': 8, 'label': 'Preceptor'},
+            {'id': 3, 'label': 'Pañolero'},
+            {'id': 4, 'label': 'Docente / Profesor'},
             {'id': 6, 'label': 'Oficina de Alumnos'},
-            {'id': 7, 'label': 'Pañolero'},
+            {'id': 7, 'label': 'Bibliotecario'},
           ];
     int selectedRoleId = userMap['role_id'] as int? ?? 
-        (systemRoles.any((r) => r['label'] == 'Alumno')
-            ? systemRoles.firstWhere((r) => r['label'] == 'Alumno')['id'] as int
-            : (systemRoles.isNotEmpty ? systemRoles.first['id'] as int : 4));
+        (systemRoles.any((r) => r['label'] == 'Secretaría')
+            ? systemRoles.firstWhere((r) => r['label'] == 'Secretaría')['id'] as int
+            : (systemRoles.isNotEmpty ? systemRoles.first['id'] as int : 9));
 
     final availableDashboards = [
+      {'id': 'secretaria', 'label': 'Secretaría'},
+      {'id': 'ofalumnos', 'label': 'Of. Alumnos'},
       {'id': 'profesor', 'label': 'Profesor'},
+      {'id': 'preceptor', 'label': 'Preceptor'},
       {'id': 'panol', 'label': 'Pañolero'},
       {'id': 'biblioteca', 'label': 'Bibliotecario'},
-      {'id': 'oficina_alumnos', 'label': 'Of. Alumnos'},
       {'id': 'admin', 'label': 'Administrador'},
     ];
     final selectedDashboards = List<String>.from(userMap['dashboards'] ?? []);
@@ -5779,11 +8493,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showStudentDetailDialog(String apiUrl, String token, Map<String, dynamic> alumno) {
-    final nombreCtrl = TextEditingController(text: alumno['nombre']);
-    final apellidoCtrl = TextEditingController(text: alumno['apellido']);
-    final dniCtrl = TextEditingController(text: alumno['dni']);
-    final legajoCtrl = TextEditingController(text: alumno['legajo']?.toString() ?? '');
-    final folioCtrl = TextEditingController(text: alumno['folio']?.toString() ?? '');
+    final rawNom = (alumno['nombre'] ?? alumno['name'] ?? '').toString().trim();
+    final cleanNom = (rawNom == 'null' || rawNom == 'None') ? '' : rawNom;
+
+    final rawApe = (alumno['apellido'] ?? '').toString().trim();
+    final cleanApe = (rawApe == 'null' || rawApe == 'None') ? '' : rawApe;
+
+    String displayTitle = '$cleanNom $cleanApe'.trim();
+    if (displayTitle.isEmpty && alumno['user'] != null && alumno['user'] is Map) {
+      final uName = (alumno['user']['name'] ?? alumno['user']['nombre'] ?? '').toString().trim();
+      if (uName.isNotEmpty && uName != 'null' && uName != 'None') displayTitle = uName;
+    }
+    if (displayTitle.isEmpty) {
+      final tempDni = (alumno['dni'] ?? '').toString().trim();
+      displayTitle = (tempDni.isNotEmpty && tempDni != 'null') ? 'Alumno DNI $tempDni' : 'Alumno';
+    }
+
+    final nombreCtrl = TextEditingController(text: cleanNom);
+    final apellidoCtrl = TextEditingController(text: cleanApe);
+    final dniCtrl = TextEditingController(text: (alumno['dni'] ?? '').toString().replaceAll('null', ''));
+    final legajoCtrl = TextEditingController(text: alumno['legajo']?.toString().replaceAll('null', '') ?? '');
+    final folioCtrl = TextEditingController(text: alumno['folio']?.toString().replaceAll('null', '') ?? '');
     
     final hist = List<Map<String, dynamic>>.from(
       (alumno['historial'] as List<dynamic>? ?? []).map((h) => Map<String, dynamic>.from(h))
@@ -5815,7 +8545,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }
 
             return AlertDialog(
-              title: Text('Legajo: ${alumno['nombre']} ${alumno['apellido']}'),
+              title: Text('Legajo: $displayTitle'),
               content: SizedBox(
                 width: double.maxFinite,
                 child: SingleChildScrollView(
@@ -6027,6 +8757,197 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
+  }
+
+  void _showMandatoryChangePasswordDialog(BuildContext context, AuthProvider auth) {
+    final formKey = GlobalKey<FormState>();
+    final currentPassController = TextEditingController();
+    final newPassController = TextEditingController();
+    final confirmPassController = TextEditingController();
+    bool obscureCurrent = true;
+    bool obscureNew = true;
+    bool obscureConfirm = true;
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: const [
+                  Icon(Icons.security_rounded, color: SchoolTheme.electricBlue),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Cambio Obligatorio de Clave',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                  ),
+                ],
+              ),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Por seguridad institucional, al ser tu primer ingreso o tras un reinicio de cuenta, debes actualizar tu clave temporal por una contraseña personal de al menos 6 caracteres.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: currentPassController,
+                        obscureText: obscureCurrent,
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña Actual / Temporal',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(obscureCurrent ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => setDialogState(() => obscureCurrent = !obscureCurrent),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty) ? 'Ingresa tu clave actual' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: newPassController,
+                        obscureText: obscureNew,
+                        decoration: InputDecoration(
+                          labelText: 'Nueva Contraseña',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.key_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(obscureNew ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => setDialogState(() => obscureNew = !obscureNew),
+                          ),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return 'Ingresa la nueva clave';
+                          if (v.length < 6) return 'Debe tener al menos 6 caracteres';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: confirmPassController,
+                        obscureText: obscureConfirm,
+                        decoration: InputDecoration(
+                          labelText: 'Confirmar Nueva Contraseña',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.key_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(obscureConfirm ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => setDialogState(() => obscureConfirm = !obscureConfirm),
+                          ),
+                        ),
+                        validator: (v) {
+                          if (v != newPassController.text) return 'Las contraseñas no coinciden';
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                if (isSubmitting)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: CircularProgressIndicator(),
+                  )
+                else
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SchoolTheme.electricBlue,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                    ),
+                    onPressed: () async {
+                      if (!formKey.currentState!.validate()) return;
+                      setDialogState(() => isSubmitting = true);
+
+                      final apiUrl = auth.currentSchool?.apiUrl;
+                      final token = auth.schoolToken;
+
+                      if (apiUrl == null || token == null) {
+                        setDialogState(() => isSubmitting = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Sesión escolar no válida')),
+                        );
+                        return;
+                      }
+
+                      try {
+                        await ApiClient.postSchoolData(
+                          apiUrl,
+                          '/auth/change-initial-password',
+                          {
+                            'current_password': currentPassController.text,
+                            'new_password': newPassController.text,
+                            'confirm_password': confirmPassController.text,
+                          },
+                          token,
+                        );
+
+                        if (auth.currentUser != null) {
+                          final user = auth.currentUser!;
+                          final updatedUser = User(
+                            id: user.id,
+                            email: user.email,
+                            name: user.name,
+                            roleName: user.roleName,
+                            dni: user.dni,
+                            domicilio: user.domicilio,
+                            fechaNacimiento: user.fechaNacimiento,
+                            acceptedTerms: user.acceptedTerms,
+                            mustChangePassword: false,
+                            accountStatus: 'ACTIVA',
+                            identityStatus: user.identityStatus,
+                          );
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setString('current_user', jsonEncode(updatedUser.toJson()));
+                        }
+
+                        if (context.mounted) {
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('¡Contraseña actualizada con éxito!'),
+                              backgroundColor: SchoolTheme.success,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() => isSubmitting = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Error: ${e.toString().replaceAll("Exception: ", "")}'),
+                              backgroundColor: SchoolTheme.danger,
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text('Actualizar Contraseña'),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showCompleteProfileDialog(BuildContext context, AuthProvider auth) {

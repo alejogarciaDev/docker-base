@@ -181,6 +181,8 @@
         <button onclick="activarTab('documentos', this)">Mis Documentos</button>
         <button onclick="activarTab('compartidos', this)">Documentos Compartidos</button>
         <button onclick="activarTab('tramites', this)">Trámites y Certificados</button>
+        <button onclick="activarTab('calificaciones-boletin', this)">Calificaciones y Boletín</button>
+        <button onclick="activarTab('horarios-asistencia', this)">Horarios y Asistencia</button>
     </div>
 
     <!-- Tareas Pendientes -->
@@ -242,6 +244,19 @@
     <div id="tab-documentos" class="tab-content" style="padding:0 20px;">
         <section class="admin-section">
             <h3>Mis Documentos</h3>
+            
+            <!-- Historial de Boletines Digitales -->
+            <div style="background: rgba(13, 21, 39, 0.6); padding:20px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); margin-bottom:25px;">
+                <h4 style="margin-top:0; color:var(--secondary-color); font-size:1.1rem; display:flex; align-items:center; gap:8px;">
+                    📂 Boletines Oficiales Digitales (Historial Académico)
+                </h4>
+                <p style="color:#aaa; font-size:0.9rem; margin-bottom:15px;">Descargue las copias digitales de sus boletines de calificaciones correspondientes a cada ciclo lectivo cursado.</p>
+                <div id="lista-boletines-historicos">
+                    <p style="color:#666;">Cargando historial de boletines...</p>
+                </div>
+            </div>
+
+            <h3>Mis Archivos Personales</h3>
             <p style="text-align:center;color:#888;margin-bottom: 15px;">Organizá tus archivos y proyectos personales del colegio.</p>
 
             <div class="form-inline" style="margin-bottom:15px;">
@@ -331,6 +346,63 @@
             </div>
         </section>
     </div>
+
+    <!-- Calificaciones y Boletín -->
+    <div id="tab-calificaciones-boletin" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Calificaciones Académicas y Boletín</h3>
+            <div style="margin-bottom: 20px;">
+                <button onclick="descargarMiBoletin()" class="btn-download" style="background:#27ae60; border:none; padding:10px 20px; font-weight:bold; cursor:pointer; border-radius:6px; color:#fff;">📥 Descargar mi Boletín Completo</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Asignatura</th>
+                        <th>1° Trimestre</th>
+                        <th>2° Trimestre</th>
+                        <th>3° Trimestre</th>
+                        <th>Nota Final</th>
+                    </tr>
+                </thead>
+                <tbody id="notas-alumno-list">
+                    <tr><td colspan="5" style="text-align:center;">Cargando calificaciones...</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <!-- Horarios y Asistencia -->
+    <div id="tab-horarios-asistencia" class="tab-content" style="padding:0 20px;">
+        <section class="admin-section">
+            <h3>Mi Horario Semanal</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Día</th>
+                        <th>Horario</th>
+                        <th>Materia</th>
+                        <th>Aula</th>
+                    </tr>
+                </thead>
+                <tbody id="horarios-alumno-list">
+                    <tr><td colspan="4" style="text-align:center;">No hay horarios asignados o cargando...</td></tr>
+                </tbody>
+            </table>
+        </section>
+        <section class="admin-section" style="margin-top: 20px;">
+            <h3>Resumen de Asistencia</h3>
+            <div style="background:#222; padding:20px; border-radius:8px; display:flex; gap:30px;">
+                <div>
+                    <h4 style="margin:0 0 10px 0; color:#e74c3c;">Total Inasistencias</h4>
+                    <span id="asistencia-ausentes-total" style="font-size:2rem; font-weight:bold; color:#e74c3c;">0</span>
+                </div>
+                <div>
+                    <h4 style="margin:0 0 10px 0; color:#f39c12;">Tardes</h4>
+                    <span id="asistencia-tardes-total" style="font-size:2rem; font-weight:bold; color:#f39c12;">0</span>
+                </div>
+            </div>
+        </section>
+    </div>
 </main>
 
     <footer class="footer">
@@ -390,9 +462,14 @@
         document.querySelectorAll('.campus-tabs button').forEach(b => b.classList.remove('active'));
         document.getElementById('tab-' + tabId).classList.add('active');
         btn.classList.add('active');
-        if (tabId === 'documentos') cargarDocumentos();
+        if (tabId === 'documentos') {
+            cargarDocumentos();
+            cargarBoletinesHistoricos();
+        }
         if (tabId === 'compartidos') cargarDocumentosCompartidosAlumno();
         if (tabId === 'novedades') cargarNovedadesAlumno();
+        if (tabId === 'calificaciones-boletin') cargarCalificacionesAlumno();
+        if (tabId === 'horarios-asistencia') cargarHorariosAlumno();
     }
 
     async function loadStudentData() {
@@ -767,6 +844,50 @@
         } catch (err) { contenedor.innerHTML = '<p style="text-align:center;color:#aaa;">Error al cargar.</p>'; }
     }
 
+    function cargarBoletinesHistoricos() {
+        const div = document.getElementById("lista-boletines-historicos");
+        if (!currentStudent || !currentStudent.historial || currentStudent.historial.length === 0) {
+            div.innerHTML = '<p style="color:#aaa; text-align:center; padding:10px;">No se encontraron boletines históricos registrados.</p>';
+            return;
+        }
+        
+        let html = `
+            <table style="width:100%; border-collapse:collapse; margin-top:10px; background:rgba(0,0,0,0.2); border-radius:8px; overflow:hidden;">
+                <thead>
+                    <tr style="background:rgba(255,255,255,0.05); color:#fff;">
+                        <th style="padding:12px; text-align:left; border-bottom:1px solid #444;">Ciclo Lectivo</th>
+                        <th style="padding:12px; text-align:left; border-bottom:1px solid #444;">Curso y División</th>
+                        <th style="padding:12px; text-align:left; border-bottom:1px solid #444;">Condición</th>
+                        <th style="padding:12px; text-align:right; border-bottom:1px solid #444;">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        
+        currentStudent.historial.forEach(h => {
+            const condicion = h.repitio ? "Repitió" : "Regular";
+            const downloadUrl = `${API_BASE}/boletines/alumno/${currentStudent.id}/generar?anio=${h.anio}`;
+            html += `
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <td style="padding:12px; color:#fff;"><strong>${h.anio}</strong></td>
+                    <td style="padding:12px; color:#ccc;">${h.curso}</td>
+                    <td style="padding:12px; color:#aaa;">${condicion}</td>
+                    <td style="padding:12px; text-align:right;">
+                        <button onclick="window.open('${downloadUrl}', '_blank')" class="btn-download" style="background:#27ae60; border:none; padding:6px 12px; font-weight:bold; cursor:pointer; border-radius:4px; color:#fff; font-size:0.8rem;">
+                            📥 Descargar Boletín PDF
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+        
+        html += `
+                </tbody>
+            </table>
+        `;
+        div.innerHTML = html;
+    }
+
     function renderizarRuta(ruta) {
         const el = document.getElementById('breadcrumb');
         let html = '<a href="#" onclick="irACarpeta(null);return false;" style="color: var(--primary-color);text-decoration:none;font-weight:bold;">Raíz</a>';
@@ -912,6 +1033,86 @@
                 }
             });
         } catch (e) {}
+    }
+
+    async function cargarCalificacionesAlumno() {
+        if (!currentStudent) return;
+        try {
+            const data = await apiFetch(`/calificaciones/alumno/${currentStudent.id}`);
+            const tbody = document.getElementById("notas-alumno-list");
+            tbody.innerHTML = "";
+            
+            // Group by subject
+            const subMap = {};
+            data.forEach(n => {
+                if (!subMap[n.materia_nombre]) subMap[n.materia_nombre] = {};
+                subMap[n.materia_nombre][n.periodo] = n.nota;
+            });
+            
+            const keys = Object.keys(subMap);
+            if (keys.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No hay calificaciones aprobadas registradas.</td></tr>';
+                return;
+            }
+            
+            keys.forEach(sub => {
+                const tr1 = subMap[sub]["1° Trimestre"] || "-";
+                const tr2 = subMap[sub]["2° Trimestre"] || "-";
+                const tr3 = subMap[sub]["3° Trimestre"] || "-";
+                const fin = subMap[sub]["Final"] || "-";
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${sub}</strong></td>
+                        <td>${tr1}</td>
+                        <td>${tr2}</td>
+                        <td>${tr3}</td>
+                        <td style="font-weight:bold;">${fin}</td>
+                    </tr>
+                `;
+            });
+        } catch(e) { console.error(e); }
+    }
+
+    async function cargarHorariosAlumno() {
+        if (!currentStudent) return;
+        try {
+            // Find current course from student history
+            const hist = currentStudent.historial || [];
+            const activeHist = hist[hist.length - 1];
+            if (!activeHist || !activeHist.curso) return;
+            
+            const data = await apiFetch(`/horarios/curso/${activeHist.curso}`);
+            const tbody = document.getElementById("horarios-alumno-list");
+            tbody.innerHTML = "";
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No hay horarios asignados para tu curso.</td></tr>';
+            } else {
+                data.forEach(h => {
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${h.dia_semana}</td>
+                            <td>${h.hora_inicio} - ${h.hora_fin}</td>
+                            <td><strong>${h.materia_nombre}</strong></td>
+                            <td>${h.aula || 'Sin aula'}</td>
+                        </tr>
+                    `;
+                });
+            }
+            
+            // Also load absences count
+            const boletinRes = await apiFetch(`/boletines/alumno/${currentStudent.id}/generar`);
+            const boletinData = await boletinRes.json();
+            document.getElementById("asistencia-ausentes-total").textContent = boletinData.asistencias.ausentes;
+            document.getElementById("asistencia-tardes-total").textContent = boletinData.asistencias.tardes;
+            
+        } catch(e) { console.error(e); }
+    }
+
+    function descargarMiBoletin() {
+        if (!currentStudent) return;
+        const token = sessionStorage.getItem("token") || localStorage.getItem("token");
+        window.open(`${API_BASE}/boletines/alumno/` + currentStudent.id + `/generar?token=` + token, "_blank");
     }
 
     document.addEventListener("DOMContentLoaded", () => {

@@ -55,6 +55,7 @@ def get_categories_summary(db: Session = Depends(get_db)):
 
 # ToolType Routes (child of Category, e.g. "Martillo" inside "Manual")
 @router.get("/types")
+@router.get("/types/")
 def list_types(db: Session = Depends(get_db)):
     types = db.query(ToolType).all()
     res = []
@@ -68,6 +69,7 @@ def list_types(db: Session = Depends(get_db)):
     return res
 
 @router.post("/types")
+@router.post("/types/")
 def create_type(data: TypeCreate, db: Session = Depends(get_db)):
     # Check if category exists
     cat = db.query(Category).filter(Category.id == data.category_id).first()
@@ -82,6 +84,7 @@ def create_type(data: TypeCreate, db: Session = Depends(get_db)):
 
 # Tool Routes (child of ToolType, e.g. "Martillo de peña 300g" inside "Martillo")
 @router.get("/tools")
+@router.get("/tools/")
 def list_tools(db: Session = Depends(get_db)):
     tools = db.query(Tool).all()
     res = []
@@ -99,6 +102,7 @@ def list_tools(db: Session = Depends(get_db)):
     return res
 
 @router.post("/tools")
+@router.post("/tools/")
 def create_tool(data: ToolCreate, db: Session = Depends(get_db)):
     t_type = db.query(ToolType).filter(ToolType.id == data.type_id).first()
     if not t_type:
@@ -124,3 +128,19 @@ def delete_tool(tool_id: int, db: Session = Depends(get_db)):
         db.delete(t)
         db.commit()
     return {"status": "ok"}
+
+class AddStockRequest(BaseModel):
+    quantity: int
+
+@router.post("/tools/{tool_id}/add-stock")
+@router.post("/tools/{tool_id}/add-stock/")
+def add_tool_stock(tool_id: int, data: AddStockRequest, db: Session = Depends(get_db)):
+    tool = db.query(Tool).filter(Tool.id == tool_id).first()
+    if not tool:
+        raise HTTPException(status_code=404, detail="Herramienta no encontrada")
+    if data.quantity <= 0:
+        raise HTTPException(status_code=400, detail="La cantidad debe ser mayor a 0")
+    tool.stock += data.quantity
+    db.commit()
+    db.refresh(tool)
+    return tool
