@@ -190,6 +190,24 @@ class AuthProvider with ChangeNotifier {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('current_school', jsonEncode(_currentSchool!.toJson()));
+
+      // Refrescar también los paneles asignados al usuario en segundo plano
+      try {
+        final freshDashboards = await ApiClient.getSchoolData(url, '/auth/mis-dashboards', _schoolToken!);
+        if (freshDashboards.isNotEmpty) {
+          _dashboards = List<dynamic>.from(freshDashboards);
+          if (_currentUser?.roleName.toLowerCase() == 'alumno' && !_dashboards.any((d) => d['id'] == 'mis_notas')) {
+            _dashboards.insert(1, {"id": "mis_notas", "label": "Mis Calificaciones"});
+          }
+          if (!_dashboards.any((d) => d['id'] == 'perfil')) {
+            _dashboards.add({"id": "perfil", "label": "Mi Perfil"});
+          }
+          await prefs.setString('dashboards', jsonEncode(_dashboards));
+        }
+      } catch (dashErr) {
+        debugPrint('Error refrescando dashboards en segundo plano: $dashErr');
+      }
+
       notifyListeners();
     } catch (e) {
       debugPrint('Error refrescando config del colegio: $e');
@@ -256,6 +274,7 @@ class AuthProvider with ChangeNotifier {
                 case 'preceptor': label = 'Preceptores'; break;
                 case 'panol': label = 'Pañol'; break;
                 case 'biblioteca': label = 'Biblioteca'; break;
+                case 'jefe_taller': label = 'Jefatura de Taller'; break;
               }
               return {'id': idStr, 'label': label};
             }).toList();
@@ -425,6 +444,8 @@ class AuthProvider with ChangeNotifier {
           _dashboards = [{"id": "preceptor", "label": "Preceptor"}];
         } else if (userRole == 'bibliotecario') {
           _dashboards = [{"id": "biblioteca", "label": "Biblioteca"}];
+        } else if (userRole == 'jefe_taller') {
+          _dashboards = [{"id": "jefe_taller", "label": "Jefatura de Taller"}];
         } else {
           _dashboards = [
             {"id": "alumno", "label": "Mis Materias"},
