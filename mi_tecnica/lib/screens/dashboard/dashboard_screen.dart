@@ -3301,8 +3301,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         controller: dniCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
-                          labelText: 'DNI *',
-                          hintText: 'Sin puntos ni espacios',
+                          labelText: 'DNI (Opcional)',
+                          hintText: 'Sin puntos ni espacios (opcional)',
                           prefixIcon: const Icon(Icons.pin_outlined, size: 20),
                           filled: true,
                           fillColor: isDark ? SchoolTheme.surfaceElevated : Colors.grey.shade50,
@@ -3514,7 +3514,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           final pass = passCtrl.text.trim();
                           final dni = dniCtrl.text.trim();
 
-                          if (nombre.isEmpty || apellido.isEmpty || email.isEmpty || pass.isEmpty || dni.isEmpty) {
+                          if (nombre.isEmpty || apellido.isEmpty || email.isEmpty || pass.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text('Por favor completa todos los campos obligatorios (*)'),
@@ -3535,7 +3535,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 'name': fullName,
                                 'email': email,
                                 'password': pass,
-                                'dni': dni,
+                                'dni': dni.isEmpty ? null : dni,
                                 'role_id': selectedRoleId,
                                 'tipo': isTeacher ? selectedTeacherType : null,
                                 'dashboards': selectedDashboards,
@@ -3569,7 +3569,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                               await Supabase.instance.client.from('personal_institucional').upsert({
                                 'escuela_id': auth.currentSchool!.id,
-                                'dni': dni,
+                                'dni': dni.isEmpty ? null : dni,
                                 'nombre_completo': fullName,
                                 'correo_electronico': email,
                                 'contrasena': pass,
