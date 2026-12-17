@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/api/api_client.dart';
 
 class School {
   final int id;
@@ -47,7 +48,9 @@ class School {
       logoUrl: (json['logo_url'] ?? json['logo'])?.toString(),
       primaryColor: (json['primary_color'] ?? json['primaryColor'] ?? '#DC2626').toString(),
       secondaryColor: (json['secondary_color'] ?? json['secondaryColor'] ?? '#F59E0B').toString(),
-      apiUrl: (json['api_url'] ?? json['server_url'] ?? json['apiUrl'])?.toString(),
+      apiUrl: (json['api_url'] ?? json['server_url'] ?? json['apiUrl']) != null
+          ? ApiClient.formatUrl((json['api_url'] ?? json['server_url'] ?? json['apiUrl']).toString())
+          : null,
       modulesEnabled: modules,
     );
   }

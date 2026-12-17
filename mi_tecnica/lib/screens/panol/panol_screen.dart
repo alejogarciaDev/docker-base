@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/api/api_client.dart';
+import '../../core/theme/school_theme.dart';
 
 class PanolScreen extends StatefulWidget {
   const PanolScreen({super.key});
@@ -132,7 +133,7 @@ class _PanolScreenState extends State<PanolScreen> {
                       ),
                     )
                   : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 36)),
                       itemCount: _loans.length,
                       itemBuilder: (context, index) {
                         final loan = _loans[index];

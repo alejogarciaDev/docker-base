@@ -18,6 +18,8 @@ class _SuperadminDashboardScreenState extends State<SuperadminDashboardScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final isMobile = MediaQuery.of(context).size.width < 500;
+
     return Scaffold(
       backgroundColor: isDark ? SchoolTheme.bgDark : const Color(0xFFF3F4F6),
       appBar: AppBar(
@@ -42,60 +44,91 @@ class _SuperadminDashboardScreenState extends State<SuperadminDashboardScreen> {
           ),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        bottom: true,
-        child: Row(
-          children: [
-            NavigationRail(
+      bottomNavigationBar: isMobile
+          ? NavigationBar(
               selectedIndex: _selectedIndex,
               onDestinationSelected: (int index) {
                 setState(() {
                   _selectedIndex = index;
                 });
               },
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: isDark ? SchoolTheme.surfaceElevated : Colors.white,
-              selectedIconTheme: const IconThemeData(color: SchoolTheme.electricCyan),
-              unselectedIconTheme: IconThemeData(color: isDark ? SchoolTheme.textSecondary : Colors.grey),
-              selectedLabelTextStyle: const TextStyle(
-                color: SchoolTheme.electricCyan,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-              unselectedLabelTextStyle: TextStyle(
-                color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
-                fontSize: 12,
-              ),
-              indicatorColor: SchoolTheme.electricBlue.withOpacity(0.2),
+              backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
+              indicatorColor: SchoolTheme.electricBlue.withOpacity(0.25),
               destinations: const [
-                NavigationRailDestination(
+                NavigationDestination(
                   icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard_rounded),
-                  label: Text('Colegios'),
+                  selectedIcon: Icon(Icons.dashboard_rounded, color: SchoolTheme.electricCyan),
+                  label: 'Colegios',
                 ),
-                NavigationRailDestination(
+                NavigationDestination(
                   icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people_rounded),
-                  label: Text('Admins'),
+                  selectedIcon: Icon(Icons.people_rounded, color: SchoolTheme.electricCyan),
+                  label: 'Admins',
                 ),
-                NavigationRailDestination(
+                NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings_rounded),
-                  label: Text('Ajustes'),
+                  selectedIcon: Icon(Icons.settings_rounded, color: SchoolTheme.electricCyan),
+                  label: 'Ajustes',
                 ),
               ],
-            ),
-            VerticalDivider(
-              thickness: 1,
-              width: 1,
-              color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade300,
-            ),
-            Expanded(
-              child: _buildBody(isDark),
-            ),
-          ],
-        ),
+            )
+          : null,
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: isMobile
+            ? _buildBody(isDark)
+            : Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: (int index) {
+                      setState(() {
+                        _selectedIndex = index;
+                      });
+                    },
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: isDark ? SchoolTheme.surfaceElevated : Colors.white,
+                    selectedIconTheme: const IconThemeData(color: SchoolTheme.electricCyan),
+                    unselectedIconTheme: IconThemeData(color: isDark ? SchoolTheme.textSecondary : Colors.grey),
+                    selectedLabelTextStyle: const TextStyle(
+                      color: SchoolTheme.electricCyan,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                    unselectedLabelTextStyle: TextStyle(
+                      color: isDark ? SchoolTheme.textSecondary : Colors.grey.shade600,
+                      fontSize: 12,
+                    ),
+                    indicatorColor: SchoolTheme.electricBlue.withOpacity(0.2),
+                    destinations: const [
+                      NavigationRailDestination(
+                        icon: Icon(Icons.dashboard_outlined),
+                        selectedIcon: Icon(Icons.dashboard_rounded),
+                        label: Text('Colegios'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.people_outline),
+                        selectedIcon: Icon(Icons.people_rounded),
+                        label: Text('Admins'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.settings_outlined),
+                        selectedIcon: Icon(Icons.settings_rounded),
+                        label: Text('Ajustes'),
+                      ),
+                    ],
+                  ),
+                  VerticalDivider(
+                    thickness: 1,
+                    width: 1,
+                    color: isDark ? SchoolTheme.borderSubtle : Colors.grey.shade300,
+                  ),
+                  Expanded(
+                    child: _buildBody(isDark),
+                  ),
+                ],
+              ),
       ),
     );
   }

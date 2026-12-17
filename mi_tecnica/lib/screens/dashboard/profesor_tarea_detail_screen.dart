@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../core/api/api_client.dart';
 import '../drive/file_preview_screen.dart';
 import 'profesor_entrega_review_screen.dart';
+import '../../core/theme/school_theme.dart';
 
 class ProfesorTareaDetailScreen extends StatefulWidget {
   final dynamic task;
@@ -181,7 +182,7 @@ class _ProfesorTareaDetailScreenState extends State<ProfesorTareaDetailScreen>
           builder: (ctx, setDialogState) {
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + SchoolTheme.safeBottomPadding(ctx, extra: 20),
                 left: 20,
                 right: 20,
                 top: 16,
@@ -669,7 +670,7 @@ class _ProfesorTareaDetailScreenState extends State<ProfesorTareaDetailScreen>
       color: const Color(0xFF1967D2),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 24.0 + MediaQuery.of(context).padding.bottom),
+        padding: EdgeInsets.fromLTRB(16.0, 14.0, 16.0, SchoolTheme.safeBottomPadding(context, extra: 36)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

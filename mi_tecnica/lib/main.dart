@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/login/login_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
-import 'screens/superadmin/superadmin_dashboard_screen.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/school_theme.dart';
 
@@ -14,13 +13,11 @@ import 'core/config/supabase_config.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Configuración global de edge-to-edge y barras del sistema
+  // Configuración global Edge-to-Edge moderna compatible con Android 15+ (SDK 35/36).
+  // enableEdgeToEdge() en MainActivity.kt gestiona las barras transparentes sin APIs obsoletas.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 

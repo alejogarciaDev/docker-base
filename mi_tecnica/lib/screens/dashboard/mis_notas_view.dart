@@ -343,7 +343,10 @@ class _MisNotasViewState extends State<MisNotasView> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -361,7 +364,6 @@ class _MisNotasViewState extends State<MisNotasView> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           'Ciclo $anio',
                           style: TextStyle(
@@ -466,14 +468,18 @@ class _MisNotasViewState extends State<MisNotasView> {
                           : (isDark ? SchoolTheme.textSecondary : Colors.black54),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Ciclo Actual (2026)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: _activeTab == 'actual' ? FontWeight.bold : FontWeight.normal,
-                        color: _activeTab == 'actual'
-                            ? Colors.white
-                            : (isDark ? SchoolTheme.textSecondary : Colors.black54),
+                    Flexible(
+                      child: Text(
+                        'Ciclo Actual (2026)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: _activeTab == 'actual' ? FontWeight.bold : FontWeight.normal,
+                          color: _activeTab == 'actual'
+                              ? Colors.white
+                              : (isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
                       ),
                     ),
                   ],
@@ -513,14 +519,18 @@ class _MisNotasViewState extends State<MisNotasView> {
                           : (isDark ? SchoolTheme.textSecondary : Colors.black54),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Años Anteriores',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: _activeTab == 'anteriores' ? FontWeight.bold : FontWeight.normal,
-                        color: _activeTab == 'anteriores'
-                            ? Colors.white
-                            : (isDark ? SchoolTheme.textSecondary : Colors.black54),
+                    Flexible(
+                      child: Text(
+                        'Años Anteriores',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: _activeTab == 'anteriores' ? FontWeight.bold : FontWeight.normal,
+                          color: _activeTab == 'anteriores'
+                              ? Colors.white
+                              : (isDark ? SchoolTheme.textSecondary : Colors.black54),
+                        ),
                       ),
                     ),
                   ],

@@ -227,7 +227,7 @@ class _MateriaDetailScreenState extends State<MateriaDetailScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + SchoolTheme.safeBottomPadding(ctx, extra: 20),
                 left: 20,
                 right: 20,
                 top: 14,
@@ -833,7 +833,7 @@ class _MateriaDetailScreenState extends State<MateriaDetailScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + SchoolTheme.safeBottomPadding(ctx, extra: 20),
                 left: 20,
                 right: 20,
                 top: 14,

@@ -56,29 +56,49 @@ class SchoolTheme {
   // ---------------------------------------------------------------------------
   // SAFE AREA / SYSTEM INSETS HELPERS
   // ---------------------------------------------------------------------------
-  /// Bottom safe inset (Android 3-button bar or gesture pill)
-  static double bottomInset(BuildContext context) => MediaQuery.of(context).padding.bottom;
+  /// Bottom safe inset (Android 3-button bar or gesture pill).
+  /// Checks both viewPadding (hardware reserved) and padding to ensure
+  /// the system navigation bar is always respected even inside a SafeArea.
+  static double bottomInset(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final val = media.viewPadding.bottom > media.padding.bottom
+        ? media.viewPadding.bottom
+        : media.padding.bottom;
+    return val;
+  }
 
   /// Top safe inset (Status bar / camera notch / display cutout)
-  static double topInset(BuildContext context) => MediaQuery.of(context).padding.top;
+  static double topInset(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final val = media.viewPadding.top > media.padding.top
+        ? media.viewPadding.top
+        : media.padding.top;
+    return val;
+  }
 
   /// Keyboard height when visible
   static double keyboardInset(BuildContext context) => MediaQuery.of(context).viewInsets.bottom;
 
-  /// Comprehensive bottom padding combining safe navigation bar + optional extra margin
-  static double safeBottomPadding(BuildContext context, {double extra = 16.0}) {
-    return bottomInset(context) + extra;
+  /// Comprehensive bottom padding combining safe navigation bar + optional extra margin.
+  /// Enforces a minimum clearance (at least 24.0 dp) even if device insets are momentarily 0,
+  /// so that buttons, list items, and interactive elements are NEVER flush against
+  /// or covered by the phone's 3-button or gesture navigation bar.
+  static double safeBottomPadding(BuildContext context, {double extra = 28.0}) {
+    final inset = bottomInset(context);
+    final effectiveInset = inset > 0 ? inset : 24.0;
+    return effectiveInset + extra;
   }
 
   /// Bottom sheet scroll padding factoring in keyboard + system nav bar
-  static EdgeInsets bottomSheetPadding(BuildContext context, {double extra = 16.0}) {
+  static EdgeInsets bottomSheetPadding(BuildContext context, {double extra = 24.0}) {
     final bottomBar = bottomInset(context);
+    final effectiveBottom = bottomBar > 0 ? bottomBar : 24.0;
     final keyboard = keyboardInset(context);
     return EdgeInsets.only(
       left: 16.0,
       right: 16.0,
       top: 16.0,
-      bottom: keyboard > 0 ? (keyboard + 16.0) : (bottomBar + extra),
+      bottom: keyboard > 0 ? (keyboard + 16.0) : (effectiveBottom + extra),
     );
   }
 

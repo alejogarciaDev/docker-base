@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/theme/school_theme.dart';
 
 class FilePreviewScreen extends StatefulWidget {
   final String fileName;
@@ -552,6 +553,9 @@ class _FilePreviewScreenState extends State<FilePreviewScreen> {
         maxScale: 4.0,
         child: Image.network(
           widget.fileUrl,
+          headers: (widget.token != null && widget.token!.isNotEmpty)
+              ? {'Authorization': 'Bearer ${widget.token}'}
+              : null,
           fit: BoxFit.contain,
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
@@ -592,7 +596,7 @@ class _FilePreviewScreenState extends State<FilePreviewScreen> {
         ),
         // Video Controls Bar
         Container(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+          padding: EdgeInsets.fromLTRB(16, 12, 16, SchoolTheme.safeBottomPadding(context, extra: 16)),
           color: const Color(0xFF1E2024),
           child: Column(
             mainAxisSize: MainAxisSize.min,

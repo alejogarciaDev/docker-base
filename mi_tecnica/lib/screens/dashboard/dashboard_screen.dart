@@ -8,6 +8,7 @@ import 'materia_detail_screen.dart';
 import 'carpetas_screen.dart';
 import 'mis_notas_view.dart';
 import 'oficina_alumnos_view.dart';
+import 'secretaria_view.dart';
 import 'profesor_evaluaciones_modal.dart';
 import 'preceptor_boletines_modal.dart';
 import '../../widgets/classroom/classroom_subject_card.dart';
@@ -580,7 +581,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return StatefulBuilder(
           builder: (context, setStateSheet) {
             return Container(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 16)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -687,9 +688,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return Icons.handyman_rounded;
       case 'biblioteca':
         return Icons.local_library_rounded;
+      case 'secretaria':
+        return Icons.assignment_ind_rounded;
       case 'ofalumnos':
       case 'oficina_alumnos':
-      case 'secretaria':
         return Icons.badge_rounded;
       default:
         return Icons.dashboard_rounded;
@@ -1438,8 +1440,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return _buildAdminList();
       case 'ofalumnos':
       case 'oficina_alumnos':
-      case 'secretaria':
         return const OficinaAlumnosView();
+      case 'secretaria':
+        return const SecretariaView();
       case 'panol':
         return _buildPanolList(secondary);
       case 'alumno':
@@ -2608,33 +2611,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Personal Institucional',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? SchoolTheme.textPrimary : Colors.black87,
-                      ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isSmall = constraints.maxWidth < 380;
+              final titleSection = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Personal Institucional',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Docentes, preceptores, secretaría y administración',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? SchoolTheme.textSecondary : Colors.black54,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Docentes, preceptores, secretaría y administración',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.black54,
                     ),
-                  ],
-                ),
-              ),
-              ElevatedButton.icon(
+                  ),
+                ],
+              );
+              final actionButton = ElevatedButton.icon(
                 icon: const Icon(Icons.person_add_rounded, size: 18),
                 label: const Text('Alta Personal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 style: ElevatedButton.styleFrom(
@@ -2646,8 +2647,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onPressed: () {
                   _showCreateUserDialog(primaryColor);
                 },
-              ),
-            ],
+              );
+
+              if (isSmall) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    titleSection,
+                    const SizedBox(height: 10),
+                    actionButton,
+                  ],
+                );
+              }
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(child: titleSection),
+                  const SizedBox(width: 8),
+                  actionButton,
+                ],
+              );
+            },
           ),
         ),
         Expanded(
@@ -3184,6 +3205,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return AlertDialog(
               backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
               shape: RoundedRectangleBorder(borderRadius: SchoolTheme.dialogRadius),
+              actionsOverflowButtonSpacing: 8,
               titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               actionsPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
@@ -3226,13 +3248,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ],
               ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.9,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.75,
+                  maxWidth: 500,
+                ),
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width * 0.9,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                       // Nombre y Apellido
                       Row(
                         children: [
@@ -3461,7 +3488,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ),
-              actions: [
+            ),
+            actions: [
                 TextButton(
                   onPressed: isSubmitting ? null : () => Navigator.pop(context),
                   child: const Text('Cancelar'),
@@ -3593,50 +3621,87 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Container(
           color: isDark ? SchoolTheme.surfaceDark : Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isSmall = constraints.maxWidth < 420;
+              final titleSection = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Comunicados Institucionales',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? SchoolTheme.textPrimary : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Emisión de avisos masivos y auditoría de alertas',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? SchoolTheme.textSecondary : Colors.black54,
+                    ),
+                  ),
+                ],
+              );
+              final actionButtons = Row(
+                mainAxisSize: isSmall ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: 'Actualizar',
+                    color: isDark ? SchoolTheme.electricCyan : primaryColor,
+                    onPressed: _fetchAdminNotifications,
+                  ),
+                  const SizedBox(width: 4),
+                  isSmall
+                      ? Expanded(
+                          child: ElevatedButton.icon(
+                            icon: const Icon(Icons.campaign_rounded, size: 18),
+                            label: const Text('Nuevo Aviso', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                              elevation: 2,
+                            ),
+                            onPressed: () => _showBroadcastNotificationDialog(primaryColor),
+                          ),
+                        )
+                      : ElevatedButton.icon(
+                          icon: const Icon(Icons.campaign_rounded, size: 18),
+                          label: const Text('Nuevo Aviso', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
+                            elevation: 2,
+                          ),
+                          onPressed: () => _showBroadcastNotificationDialog(primaryColor),
+                        ),
+                ],
+              );
+
+              if (isSmall) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Comunicados Institucionales',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? SchoolTheme.textPrimary : Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Emisión de avisos masivos y auditoría de alertas',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? SchoolTheme.textSecondary : Colors.black54,
-                      ),
-                    ),
+                    titleSection,
+                    const SizedBox(height: 10),
+                    actionButtons,
                   ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded),
-                tooltip: 'Actualizar',
-                color: isDark ? SchoolTheme.electricCyan : primaryColor,
-                onPressed: _fetchAdminNotifications,
-              ),
-              const SizedBox(width: 4),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.campaign_rounded, size: 18),
-                label: const Text('Nuevo Aviso', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isDark ? SchoolTheme.electricBlue : primaryColor,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: SchoolTheme.pillRadius),
-                  elevation: 2,
-                ),
-                onPressed: () => _showBroadcastNotificationDialog(primaryColor),
-              ),
-            ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: titleSection),
+                  const SizedBox(width: 8),
+                  actionButtons,
+                ],
+              );
+            },
           ),
         ),
         Divider(height: 1, color: isDark ? SchoolTheme.borderSubtle : Colors.black12),
@@ -3861,6 +3926,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return AlertDialog(
               backgroundColor: isDark ? SchoolTheme.surfaceDark : Colors.white,
               shape: RoundedRectangleBorder(borderRadius: SchoolTheme.dialogRadius),
+              actionsOverflowButtonSpacing: 8,
               title: Row(
                 children: [
                   Container(
@@ -3893,10 +3959,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ],
               ),
-              content: SingleChildScrollView(
-                child: SizedBox(
-                  width: MediaQuery.of(context).size.width * 0.9,
-                  child: Column(
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.75,
+                  maxWidth: 500,
+                ),
+                child: SingleChildScrollView(
+                  child: SizedBox(
+                    width: MediaQuery.of(context).size.width * 0.9,
+                    child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -4036,7 +4107,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ),
-              actions: [
+            ),
+            actions: [
                 TextButton(
                   onPressed: isSending ? null : () => Navigator.pop(context),
                   child: const Text('Cancelar'),
@@ -5005,7 +5077,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
       itemCount: _panolOrders.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -5134,7 +5206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
       itemCount: _panolLoans.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -5491,7 +5563,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: _alumnoTasks.isEmpty
                         ? const Center(child: Text('¡No tienes tareas pendientes!'))
                         : ListView.separated(
-                            padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
+                            padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 32)),
                             itemCount: _alumnoTasks.length,
                             separatorBuilder: (_, __) => const SizedBox(height: 8),
                             itemBuilder: (context, index) {
@@ -5811,7 +5883,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final token = auth.schoolToken ?? '';
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 36)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -6279,7 +6351,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             return Container(
               height: MediaQuery.of(context).size.height * 0.8,
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, SchoolTheme.safeBottomPadding(context, extra: 16.0)),
               child: Column(
                 children: [
                   Text('Gestionar Alumnos - $courseName', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -6420,7 +6492,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           builder: (context, setModalState) {
             return Container(
               height: MediaQuery.of(context).size.height * 0.7,
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, SchoolTheme.safeBottomPadding(context, extra: 16.0)),
               child: Column(
                 children: [
                   Text('Grupos de Taller - $courseName', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -6528,7 +6600,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             
             return Container(
               height: MediaQuery.of(context).size.height * 0.9,
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, SchoolTheme.safeBottomPadding(context, extra: 16.0)),
               child: Column(
                 children: [
                   Text('Asistencias - $courseName', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -6788,7 +6860,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return FractionallySizedBox(
               heightFactor: 0.85,
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, SchoolTheme.safeBottomPadding(context, extra: 16.0)),
                 child: Column(
                   children: [
                     Text('Tomar Asistencia - $courseName', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -6934,7 +7006,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final secondaryColor = auth.getSecondaryColor();
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, SchoolTheme.safeBottomPadding(context, extra: 36)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -7399,7 +7471,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           expand: false,
           builder: (context, scrollCtrl) {
             return Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.of(context).padding.bottom),
+              padding: EdgeInsets.fromLTRB(20, 12, 20, SchoolTheme.safeBottomPadding(context, extra: 36)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -8239,8 +8311,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               selectedDashboards.contains('profesor');
 
             return AlertDialog(
+              actionsOverflowButtonSpacing: 8,
               title: const Text('Editar Usuario'),
-              content: SingleChildScrollView(
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.75,
+                  maxWidth: 500,
+                ),
+                child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -8309,7 +8387,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               ),
-              actions: [
+            ),
+            actions: [
                 TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.white),

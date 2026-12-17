@@ -119,9 +119,14 @@ class AuthProvider with ChangeNotifier {
             {"id": "biblioteca", "label": "Biblioteca"},
             {"id": "perfil", "label": "Mi Perfil"},
           ];
-        } else if (_currentUser?.roleName.toLowerCase() == 'secretaria' || _currentUser?.roleName.toLowerCase() == 'oficina_alumnos') {
+        } else if (_currentUser?.roleName.toLowerCase() == 'secretaria' && _dashboards.isEmpty) {
           _dashboards = [
             {"id": "secretaria", "label": "Secretaría"},
+            {"id": "ofalumnos", "label": "Oficina de Alumnos"},
+            {"id": "perfil", "label": "Mi Perfil"},
+          ];
+        } else if (_currentUser?.roleName.toLowerCase() == 'oficina_alumnos' && _dashboards.isEmpty) {
+          _dashboards = [
             {"id": "ofalumnos", "label": "Oficina de Alumnos"},
             {"id": "perfil", "label": "Mi Perfil"},
           ];
@@ -205,14 +210,15 @@ class AuthProvider with ChangeNotifier {
 
 
 
-      // 1. Intentar buscar en la tabla unificada de Personal Institucional en Supabase
+      // 1. Intentar buscar en la tabla unificada de Personal Institucional en Supabase (por correo o DNI)
+      final ident = email.trim();
       try {
         final List<dynamic> personalList = await Supabase.instance.client
             .from('personal_institucional')
             .select('*, schools:escuela_id(*)')
-            .eq('correo_electronico', email.trim())
+            .or('correo_electronico.eq.$ident,dni.eq.$ident')
             .eq('contrasena', password)
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
 
         if (personalList.isNotEmpty) {
           final personalData = personalList.first as Map<String, dynamic>;
@@ -259,18 +265,23 @@ class AuthProvider with ChangeNotifier {
         debugPrint('Búsqueda centralizada de personal falló o timeout: $e');
       }
 
-      // 2. Si no es personal, buscar en la tabla centralizada de Alumnos en Supabase
+      // 2. Si no es personal, buscar en la tabla centralizada de Alumnos en Supabase (por correo o DNI)
       if (resolvedApiUrl == null) {
         try {
           final List<dynamic> alumnosList = await Supabase.instance.client
               .from('alumnos')
               .select('*, schools:escuela_id(*)')
-              .eq('correo_electronico', email.trim())
+              .or('correo_electronico.eq.$ident,dni.eq.$ident')
               .eq('contrasena', password)
-              .timeout(const Duration(seconds: 4));
+              .timeout(const Duration(seconds: 5));
 
           if (alumnosList.isNotEmpty) {
             final alumnoData = alumnosList.first as Map<String, dynamic>;
+            final estAcad = (alumnoData['estado_academico'] ?? '').toString().trim().toUpperCase();
+            final isActivo = alumnoData['activo'] != false;
+            if (!isActivo || estAcad == 'EGRESADO' || estAcad == 'EX_ALUMNO' || estAcad == 'EX-ALUMNO' || estAcad == 'DADO_DE_BAJA') {
+              throw Exception('Los ex alumnos o alumnos dados de baja no tienen acceso al sistema.');
+            }
             resolvedSchoolMap = alumnoData['schools'] as Map<String, dynamic>?;
             if (resolvedSchoolMap != null) {
               resolvedApiUrl = resolvedSchoolMap['api_url'] ?? resolvedSchoolMap['apiUrl'];
@@ -302,10 +313,10 @@ class AuthProvider with ChangeNotifier {
 
       if (resolvedApiUrl == null || resolvedApiUrl.isEmpty) {
         resolvedSchoolMap = {
-          'id': 2,
+          'id': 3,
           'name': 'E.E.S.T N1 MUÑIZ',
-          'api_url': 'https://t1.mitecnica.ar',
-          'domain': 't1.mitecnica.ar',
+          'api_url': 'https://api.xn--tecnican1muiz-skb.com',
+          'domain': 'https://api.xn--tecnican1muiz-skb.com',
           'primary_color': '#DC2626',
           'secondary_color': '#F59E0B'
         };
@@ -320,7 +331,18 @@ class AuthProvider with ChangeNotifier {
         final localUserMap = schoolResponse['user'] as Map<String, dynamic>;
         _currentUser = User.fromJson(localUserMap);
       } catch (e) {
-        debugPrint('Backend de la escuela inalcanzable ($e). Usando inicio de sesión de usuario autenticado.');
+        final errMsg = e.toString();
+        final isAuthRejection = errMsg.contains('Contraseña incorrecta') ||
+            errMsg.contains('Usuario no encontrado') ||
+            errMsg.contains('BLOQUEADA') ||
+            errMsg.contains('ex alumnos') ||
+            errMsg.contains('DADO DE BAJA') ||
+            errMsg.contains('401') ||
+            errMsg.contains('403');
+        if (isAuthRejection && _currentUser == null) {
+          rethrow;
+        }
+        debugPrint('Backend de la escuela inalcanzable ($e).');
         
         bool localSuccess = false;
         if (!resolvedApiUrl!.contains('10.0.2.2') && !resolvedApiUrl!.contains('127.0.0.1')) {
@@ -335,17 +357,22 @@ class AuthProvider with ChangeNotifier {
         }
 
         if (!localSuccess) {
-          final isSuper = (email == 'alejogarcia.dev@gmail.com');
-          _currentUser = User(
-            id: 1,
-            name: isSuper ? 'Alejo Garcia' : email.split('@')[0],
-            email: email,
-            roleName: isSuper ? 'superadmin' : 'alumno',
-            dni: '',
-            domicilio: '',
-            fechaNacimiento: '',
-            acceptedTerms: true,
-          );
+          if (_currentUser == null) {
+            if (email.trim().toLowerCase() == 'alejogarcia.dev@gmail.com') {
+              _currentUser = User(
+                id: 1,
+                name: 'Alejo Garcia',
+                email: email,
+                roleName: 'superadmin',
+                dni: '',
+                domicilio: '',
+                fechaNacimiento: '',
+                acceptedTerms: true,
+              );
+            } else {
+              rethrow;
+            }
+          }
           _schoolToken = _centralToken ?? 'token_session_active';
         }
       }
@@ -381,8 +408,17 @@ class AuthProvider with ChangeNotifier {
         final userRole = _currentUser?.roleName ?? '';
         if (userRole == 'profesor') {
           _dashboards = [{"id": "profesor", "label": "Profesores"}];
-        } else if (userRole.toLowerCase() == 'oficina_alumnos' || userRole.toLowerCase() == 'secretaria') {
-          _dashboards = [{"id": "ofalumnos", "label": "Oficina de Alumnos"}];
+        } else if (userRole.toLowerCase() == 'oficina_alumnos') {
+          if (_dashboards.isEmpty) {
+            _dashboards = [{"id": "ofalumnos", "label": "Oficina de Alumnos"}];
+          }
+        } else if (userRole.toLowerCase() == 'secretaria') {
+          if (_dashboards.isEmpty) {
+            _dashboards = [
+              {"id": "secretaria", "label": "Secretaría"},
+              {"id": "ofalumnos", "label": "Oficina de Alumnos"},
+            ];
+          }
         } else if (userRole == 'panol') {
           _dashboards = [{"id": "panol", "label": "Pañol"}];
         } else if (userRole == 'preceptor') {

@@ -3,17 +3,47 @@ import 'dart:io' show Platform;
 import 'package:http/http.dart' as http;
 
 class ApiClient {
-  static const String centralRegistryBaseUrl = 'https://8926806048f8b8.lhr.life';
+  static const String defaultSchoolBaseUrl = 'https://api.xn--tecnican1muiz-skb.com';
+  static const String centralRegistryBaseUrl = 'https://api.xn--tecnican1muiz-skb.com';
 
   static String formatUrl(String url) {
+    String formatted = url.trim();
+    if (formatted.isEmpty) {
+      formatted = defaultSchoolBaseUrl;
+    }
+    // Si viene sin protocolo, anteponer https://
+    if (!formatted.startsWith('http://') && !formatted.startsWith('https://')) {
+      formatted = 'https://$formatted';
+    }
+    // Quitar slash y /health si el usuario o config lo incluyó
+    while (formatted.endsWith('/')) {
+      formatted = formatted.substring(0, formatted.length - 1);
+    }
+    if (formatted.endsWith('/health')) {
+      formatted = formatted.substring(0, formatted.length - '/health'.length);
+    }
+    while (formatted.endsWith('/')) {
+      formatted = formatted.substring(0, formatted.length - 1);
+    }
+
+    // Normalizar cualquier variante del dominio con 'ñ' o percent-encoded a Punycode ASCII
+    // para total compatibilidad con el resolver DNS de Dart / HttpClient
+    formatted = formatted
+        .replaceAll('api.tecnican1mu%C3%B1iz.com', 'api.xn--tecnican1muiz-skb.com')
+        .replaceAll('api.tecnican1mu%c3%b1iz.com', 'api.xn--tecnican1muiz-skb.com')
+        .replaceAll('api.tecnican1muñiz.com', 'api.xn--tecnican1muiz-skb.com')
+        .replaceAll('tecnican1mu%C3%B1iz.com', 'xn--tecnican1muiz-skb.com')
+        .replaceAll('tecnican1mu%c3%b1iz.com', 'xn--tecnican1muiz-skb.com')
+        .replaceAll('tecnican1muñiz.com', 'xn--tecnican1muiz-skb.com');
+
     try {
       if (Platform.isAndroid) {
-        return url.replaceAll('localhost', '10.0.2.2').replaceAll('127.0.0.1', '10.0.2.2');
+        formatted = formatted.replaceAll('localhost', '10.0.2.2').replaceAll('127.0.0.1', '10.0.2.2');
       }
     } catch (_) {
       // Platform check may fail on web, fallback
     }
-    return url;
+    return formatted;
   }
 
   // Central Registry Login
@@ -49,10 +79,10 @@ class ApiClient {
         'bypass-tunnel-reminder': 'true',
       },
       body: jsonEncode({
-        'email': email,
+        'email': email.trim(),
         'password': password,
       }),
-    ).timeout(const Duration(seconds: 4));
+    ).timeout(const Duration(seconds: 12));
 
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
@@ -88,7 +118,7 @@ class ApiClient {
 
       Uri redirectUrl;
       if (location.startsWith('http')) {
-        redirectUrl = Uri.parse(location);
+        redirectUrl = Uri.parse(formatUrl(location));
       } else {
         final baseUri = Uri.parse(formattedBase);
         redirectUrl = baseUri.resolve(location);
@@ -108,11 +138,27 @@ class ApiClient {
       'bypass-tunnel-reminder': 'true',
     };
 
-    final response = await _sendRequestWithRedirect(
+    var response = await _sendRequestWithRedirect(
       apiBaseUrl,
       endpoint,
       (targetUrl) => http.get(targetUrl, headers: headers).timeout(const Duration(seconds: 5)),
     );
+
+    if (response.statusCode == 404) {
+      final altEndpoint = endpoint.endsWith('/')
+          ? endpoint.substring(0, endpoint.length - 1)
+          : '$endpoint/';
+      try {
+        final retryResp = await _sendRequestWithRedirect(
+          apiBaseUrl,
+          altEndpoint,
+          (targetUrl) => http.get(targetUrl, headers: headers).timeout(const Duration(seconds: 4)),
+        );
+        if (retryResp.statusCode >= 200 && retryResp.statusCode < 300) {
+          response = retryResp;
+        }
+      } catch (_) {}
+    }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final bodyStr = response.body.trim();
@@ -140,11 +186,27 @@ class ApiClient {
       'bypass-tunnel-reminder': 'true',
     };
 
-    final response = await _sendRequestWithRedirect(
+    var response = await _sendRequestWithRedirect(
       apiBaseUrl,
       endpoint,
       (targetUrl) => http.get(targetUrl, headers: headers).timeout(const Duration(seconds: 5)),
     );
+
+    if (response.statusCode == 404) {
+      final altEndpoint = endpoint.endsWith('/')
+          ? endpoint.substring(0, endpoint.length - 1)
+          : '$endpoint/';
+      try {
+        final retryResp = await _sendRequestWithRedirect(
+          apiBaseUrl,
+          altEndpoint,
+          (targetUrl) => http.get(targetUrl, headers: headers).timeout(const Duration(seconds: 4)),
+        );
+        if (retryResp.statusCode >= 200 && retryResp.statusCode < 300) {
+          response = retryResp;
+        }
+      } catch (_) {}
+    }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final bodyStr = response.body.trim();

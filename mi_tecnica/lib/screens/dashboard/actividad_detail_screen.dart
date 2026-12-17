@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/api/api_client.dart';
 import '../drive/file_preview_screen.dart';
+import '../../core/theme/school_theme.dart';
 
 class ActividadDetailScreen extends StatefulWidget {
   final dynamic task;
@@ -362,7 +363,7 @@ class _ActividadDetailScreenState extends State<ActividadDetailScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + SchoolTheme.safeBottomPadding(ctx, extra: 20),
                 left: 20,
                 right: 20,
                 top: 16,
@@ -571,7 +572,7 @@ class _ActividadDetailScreenState extends State<ActividadDetailScreen> {
     final bool isGraded = isDelivered && _myDelivery!['calificacion'] != null;
     final nota = isGraded ? _myDelivery!['calificacion']['nota'] : null;
     final teacherName = _resolveTeacherName();
-    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final bottomInset = SchoolTheme.bottomInset(context);
     final screenH = MediaQuery.of(context).size.height;
     final collapsedSize = screenH > 0
         ? ((88.0 + bottomInset) / screenH).clamp(0.12, 0.30)

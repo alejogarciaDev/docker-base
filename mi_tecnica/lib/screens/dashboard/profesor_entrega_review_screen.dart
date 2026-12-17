@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/api/api_client.dart';
 import '../drive/file_preview_screen.dart';
+import '../../core/theme/school_theme.dart';
 
 class ProfesorEntregaReviewScreen extends StatefulWidget {
   final dynamic task;
@@ -635,7 +636,7 @@ class _ProfesorEntregaReviewScreenState extends State<ProfesorEntregaReviewScree
               left: 16,
               right: 16,
               top: 10,
-              bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12,
+              bottom: MediaQuery.of(context).viewInsets.bottom + SchoolTheme.safeBottomPadding(context, extra: 12),
             ),
             decoration: const BoxDecoration(
               color: Color(0xFF1E2024),

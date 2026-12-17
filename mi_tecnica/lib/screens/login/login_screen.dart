@@ -116,17 +116,23 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
 
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.only(
-                  left: 28.0,
-                  right: 28.0,
-                  top: 20.0,
-                  bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final screenW = constraints.maxWidth;
+                final horizPadding = screenW < 380 ? 16.0 : 28.0;
+                final cardPadding = screenW < 380 ? 18.0 : 28.0;
+
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.only(
+                      left: horizPadding,
+                      right: horizPadding,
+                      top: 20.0,
+                      bottom: SchoolTheme.safeBottomPadding(context, extra: 32),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
                     // Brand Icon / Image
                     Container(
                       padding: const EdgeInsets.all(0),
@@ -179,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: BackdropFilter(
                         filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
                         child: Container(
-                          padding: const EdgeInsets.all(28.0),
+                          padding: EdgeInsets.all(cardPadding),
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.04),
                             borderRadius: BorderRadius.circular(24),
@@ -423,8 +429,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
+        ),
+      ),
         ],
       ),
     );
